@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
@@ -129,6 +130,13 @@ const tl = (n) => `${n.toLocaleString('tr-TR')} ₺`;
 
 const reddet = (res, status, code, error) => res.status(status).json({ code, error });
 
+// Talep numarasında karışabilen karakterler (0/O, 1/I/L) kullanılmaz
+const KOD_HARFLERI = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function kargoKimligi() {
+  const kod = Array.from({ length: 6 }, () => KOD_HARFLERI[crypto.randomInt(KOD_HARFLERI.length)]).join('');
+  return { cargoCode: `KG-${kod}`, cargoToken: crypto.randomBytes(24).toString('base64url') };
+}
+
 // GET /api/appointments/slots — herkese açık; yalnız tarih/saat ve boş/dolu bilgisi döner
 router.get('/slots', slotsLimiter, async (req, res, next) => {
   try {
@@ -204,7 +212,7 @@ router.post('/web', publicLimiter, webLimiter, async (req, res, next) => {
           select: { service: true },
         });
         if (sonGun.filter(kargoMu).length >= KARGO_SINIRI) return { red: 'cargo-limit' };
-        return { appt: await tx.appointment.create({ data: { ...kayit, datetime: simdi } }) };
+        return { appt: await tx.appointment.create({ data: { ...kayit, ...kargoKimligi(), datetime: simdi } }) };
       }
       const bekleyen = await tx.appointment.findMany({
         where: { phone, source: 'WEBSITE', datetime: { gte: simdi } },
@@ -234,12 +242,117 @@ router.post('/web', publicLimiter, webLimiter, async (req, res, next) => {
     res.status(201).json({
       ok: true,
       delivery: kargo ? 'cargo' : 'visit',
-      ...(kargo ? {} : { date: d.date, time: d.time }),
+      // Kargo talebinin kimliği yalnızca talebi oluşturan tarayıcıya döner
+      ...(kargo
+        ? { cargoCode: sonuc.appt.cargoCode, cargoToken: sonuc.appt.cargoToken }
+        : { date: d.date, time: d.time }),
       device,
       items: kalemler,
       total,
       partial: eksik,
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Kargo takip numarası (müşteri tarafı). Kimlik: kişisel bağlantı anahtarı VEYA talep numarası + telefon.
+// Yanıtlarda müşteri adı, telefonu ve notu dönmez.
+// ---------------------------------------------------------------------------
+
+// Talep numarası + telefon denemelerini sınırlar
+const kargoLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { code: 'limit', error: 'Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.' },
+});
+
+const kimlikSchema = z.object({
+  token: z.string().max(100).optional(),
+  code: z.string().max(20).optional(),
+  phone: z.string().max(40).optional(),
+  trackingNumber: z.string().max(60).optional(),
+});
+
+async function kargoBul(d) {
+  if (d.token) {
+    const appt = await prisma.appointment.findUnique({ where: { cargoToken: d.token } });
+    return appt && kargoMu(appt) ? appt : null;
+  }
+  // "kg 7f3k9a" gibi yazımlar da kabul edilir
+  const harfler = String(d.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^KG/, '');
+  const phone = telefonDuzenle(d.phone);
+  if (!harfler || !phone) return null;
+  const appt = await prisma.appointment.findUnique({ where: { cargoCode: `KG-${harfler}` } });
+  return appt && appt.phone === phone ? appt : null;
+}
+
+const kargoOzeti = (appt) => ({
+  ok: true,
+  code: appt.cargoCode,
+  token: appt.cargoToken,
+  device: String(appt.service || '').split(' — ')[1] || '',
+  createdAt: appt.createdAt,
+  trackingNumber: appt.cargoTrackingNumber || null,
+});
+
+const BULUNAMADI = 'Talep bulunamadı. Talep numarasını ve talepte yazdığınız telefonu kontrol edin.';
+
+// POST /api/appointments/cargo/status — talebin durumu
+router.post('/cargo/status', kargoLimiter, async (req, res, next) => {
+  try {
+    const appt = await kargoBul(kimlikSchema.parse(req.body));
+    res.set('Cache-Control', 'no-store');
+    if (!appt) return reddet(res, 404, 'not-found', BULUNAMADI);
+    res.json(kargoOzeti(appt));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// POST /api/appointments/cargo/tracking — takip numarasını ekler veya düzeltir
+router.post('/cargo/tracking', kargoLimiter, async (req, res, next) => {
+  try {
+    const d = kimlikSchema.parse(req.body);
+    const no = String(d.trackingNumber || '').replace(/[\s-]/g, '');
+    if (!/^\d{8,20}$/.test(no)) {
+      return reddet(res, 400, 'tracking', 'Takip numarası 8 ile 20 rakam arasında olmalı.');
+    }
+    const appt = await kargoBul(d);
+    if (!appt) return reddet(res, 404, 'not-found', BULUNAMADI);
+    if (appt.cargoTrackingNumber === no) return res.json(kargoOzeti(appt));
+    const yeni = await prisma.appointment.update({
+      where: { id: appt.id },
+      data: { cargoTrackingNumber: no, cargoTrackingAt: new Date() },
+    });
+    sendNotificationEmail(
+      'Kargo takip numarası eklendi — Teknonand',
+      [
+        `${yeni.customerName} (${yeni.phone}) kargo takip numarasını girdi.`,
+        '',
+        `Talep no: ${yeni.cargoCode}`,
+        `Yurtiçi Kargo takip no: ${no}`,
+        yeni.service ? `Not: ${yeni.service}` : null,
+      ].filter((s) => s !== null).join('\n')
+    ).catch((e) => console.error('Kargo takip e-postası gönderilemedi:', e.message));
+    res.json(kargoOzeti(yeni));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// POST /api/appointments/:id/cargo-link — panel: bu özellikten önceki kargo taleplerine bağlantı üretir
+router.post('/:id/cargo-link', requireAuth, requireEmployee, async (req, res, next) => {
+  try {
+    let appt = await prisma.appointment.findUnique({ where: { id: req.params.id } });
+    if (!appt || !kargoMu(appt)) return res.status(404).json({ error: 'Kargo talebi bulunamadı' });
+    if (!appt.cargoToken || !appt.cargoCode) {
+      appt = await prisma.appointment.update({ where: { id: appt.id }, data: kargoKimligi() });
+    }
+    res.json(appt);
   } catch (e) {
     next(e);
   }

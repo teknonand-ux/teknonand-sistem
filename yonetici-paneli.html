@@ -184,6 +184,12 @@
   .appt-service{margin-top:10px; font-size:14px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere;}
   .appt-note{margin-top:10px; padding:9px 12px; border-left:3px solid var(--amber); border-radius:0 8px 8px 0; background:#FFF8EC; font-size:13.5px; line-height:1.5; overflow-wrap:anywhere;}
   .appt-note strong{display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:#8A5200;}
+  .appt-cargo{margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 12px; border-radius:10px; border:1px solid #F0D49A; background:#FFF8EC;}
+  .appt-cargo.is-sent{border-color:#BFE3CF; background:#F1F9F4;}
+  .appt-cargo-label{font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#8A5200;}
+  .appt-cargo.is-sent .appt-cargo-label{color:#15603F;}
+  .appt-cargo-no{font-family:'JetBrains Mono',monospace; font-size:17px; font-weight:600; overflow-wrap:anywhere;}
+  .appt-cargo-code{margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--ink-soft);}
   .appt-actions{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px;}
   .appt-actions button{border-radius:9px; padding:9px 14px; font-size:13px; font-weight:600; cursor:pointer;}
   .appt-actions .b-confirm{background:#1F7A4F; border:1px solid #1F7A4F; color:#fff;}
@@ -5884,6 +5890,10 @@ let apptAudio = null;
 // Sitedeki kargo talepleri randevu listesine bu etiketle düşer (bkz. backend/src/routes/appointments.js)
 const isCargoAppt = (a) => String(a.service || '').startsWith('KARGO GÖNDERİMİ');
 const apptCreated = (a) => new Date(a.createdAt).getTime() || 0;
+// Kaydın son "haber" zamanı: talebin gelişi veya müşterinin kargo takip numarasını girmesi
+const apptTrackedAt = (a) => (a.cargoTrackingAt ? new Date(a.cargoTrackingAt).getTime() : 0);
+const apptEventAt = (a) => Math.max(apptCreated(a), apptTrackedAt(a));
+const apptEventKey = (a) => `${a.id}:${apptEventAt(a)}`;
 
 function apptSeenAt(){
   let seen = Number(localStorage.getItem(APPT_SEEN_KEY));
@@ -5896,7 +5906,7 @@ function apptSeenAt(){
 
 function unseenAppts(){
   const seen = apptSeenAt();
-  return appointments.filter(a=> a.source==='WEBSITE' && apptCreated(a) > seen).sort((a,b)=>apptCreated(b)-apptCreated(a));
+  return appointments.filter(a=> a.source==='WEBSITE' && apptEventAt(a) > seen).sort((a,b)=>apptEventAt(b)-apptEventAt(a));
 }
 
 // Tarayıcılar sesi ancak kullanıcı sayfaya bir kez tıkladıktan sonra çalar
@@ -5926,12 +5936,12 @@ function updateApptAlert(){
   if(!currentUserId) return;
   const viewing = !document.hidden && document.getElementById('view-appointments')?.classList.contains('active');
   const unseen = unseenAppts();
-  const arrived = unseen.filter(a=>!apptAlerted.has(a.id));
-  arrived.forEach(a=>apptAlerted.add(a.id));
+  const arrived = unseen.filter(a=>!apptAlerted.has(apptEventKey(a)));
+  arrived.forEach(a=>apptAlerted.add(apptEventKey(a)));
 
   if(viewing && unseen.length){
     unseen.forEach(a=>apptHighlight.add(a.id));
-    localStorage.setItem(APPT_SEEN_KEY, String(apptCreated(unseen[0])));
+    localStorage.setItem(APPT_SEEN_KEY, String(apptEventAt(unseen[0])));
   }
   const count = viewing ? 0 : unseen.length;
 
@@ -5950,6 +5960,9 @@ function updateApptAlert(){
     document.getElementById('apptAlertList').innerHTML = unseen.slice(0,3).map(a=>{
       const cargo = isCargoAppt(a);
       const when = new Date(a.datetime).toLocaleString('tr-TR', {dateStyle:'medium', timeStyle:'short'});
+      if(apptTrackedAt(a) >= apptCreated(a) && a.cargoTrackingNumber){
+        return `<div class="appt-alert-item"><strong>🚚 Takip numarası geldi · ${esc(a.customerName)}</strong><span>Yurtiçi Kargo: ${esc(a.cargoTrackingNumber)}</span><span>${esc(a.cargoCode || '')} · ${esc(a.phone)}</span></div>`;
+      }
       return `<div class="appt-alert-item"><strong>${cargo?'📦 Kargo':'📅 Randevu'} · ${esc(a.customerName)}</strong><span>${cargo?'Talep':'Randevu'}: ${when} · ${esc(a.phone)}</span>${a.service?`<span>${esc(a.service)}</span>`:''}</div>`;
     }).join('') + (count>3 ? `<div class="appt-alert-more">+ ${count-3} talep daha</div>` : '');
     box.hidden = false;
@@ -6040,6 +6053,55 @@ function apptWorkHtml(a){
     ${p.note ? `<div class="appt-note"><strong>Müşteri notu</strong>${esc(p.note)}</div>` : ''}`;
 }
 
+function apptCargoHtml(a){
+  const code = a.cargoCode ? `<span class="appt-cargo-code">${esc(a.cargoCode)}</span>` : '';
+  if(a.cargoTrackingNumber){
+    return `<div class="appt-cargo is-sent">
+      <span class="appt-cargo-label">Kargoda · Yurtiçi takip no</span>
+      <span class="appt-cargo-no">${esc(a.cargoTrackingNumber)}</span>${code}
+    </div>`;
+  }
+  return `<div class="appt-cargo"><span class="appt-cargo-label">Takip no bekleniyor</span>${code}</div>`;
+}
+
+function openApptCargoTracking(id){
+  const a = appointments.find(x=>x.id===id);
+  if(a && a.cargoTrackingNumber) window.open(`https://www.yurticikargo.com/tr/online-servisler/gonderi-sorgula?code=${encodeURIComponent(a.cargoTrackingNumber)}`, '_blank', 'noopener,noreferrer');
+}
+
+async function copyApptCargoTracking(id){
+  const a = appointments.find(x=>x.id===id);
+  if(!a || !a.cargoTrackingNumber) return;
+  try{ await navigator.clipboard.writeText(a.cargoTrackingNumber); toast('Takip numarası kopyalandı'); }
+  catch(e){ window.prompt('Takip numarası:', a.cargoTrackingNumber); }
+}
+
+// Takip numarasını girmeyen müşteriye, kişisel bağlantısıyla hazır WhatsApp mesajı açar (mesajı personel gönderir)
+async function requestApptCargoTracking(id){
+  let a = appointments.find(x=>x.id===id);
+  if(!a) return;
+  // Pencere tıklama anında açılır; bağlantı sunucudan beklenirken tarayıcı engellemesin
+  const win = window.open('', '_blank');
+  try{
+    if(!a.cargoToken){
+      const updated = await apiFetch(`/appointments/${id}/cargo-link`, { method: 'POST' });
+      appointments = appointments.map(x=>x.id===id ? updated : x);
+      a = updated;
+      renderAppointments();
+    }
+    const text = [
+      `Sayın ${a.customerName},`,
+      `Teknonand kargo talebiniz (${a.cargoCode}) için cihazınızı kargoya verdiyseniz takip numarasını bu bağlantıdan ekleyebilirsiniz:`,
+      `https://www.teknonand.com/destek/randevu/?takip=${a.cargoToken}`
+    ].join('\n');
+    const url = `https://wa.me/${toWhatsAppNumber(a.phone)}?text=${encodeURIComponent(text)}`;
+    if(win){ win.opener = null; win.location.href = url; } else window.open(url, '_blank', 'noopener,noreferrer');
+  }catch(e){
+    if(win) win.close();
+    toast(e.message || 'Bağlantı hazırlanamadı');
+  }
+}
+
 function apptCardHtml(a, now){
   const when = new Date(a.datetime);
   const cargo = isCargoAppt(a);
@@ -6067,8 +6129,13 @@ function apptCardHtml(a, now){
         <div class="appt-head"><span class="appt-name">${esc(a.customerName)}</span><span class="appt-badges">${badges}</span></div>
         <a class="appt-phone" href="tel:${esc(String(a.phone).replace(/[^\d+]/g,''))}">${esc(a.phone)}</a>
         ${apptWorkHtml(a)}
+        ${cargo ? apptCargoHtml(a) : ''}
         <div class="appt-actions">
-          ${cargo ? '' : `<button class="b-confirm" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
+          ${cargo ? (a.cargoTrackingNumber
+            ? `<button class="b-confirm" onclick="openApptCargoTracking('${a.id}')">Kargo Sorgula</button>
+          <button class="b-remind" onclick="copyApptCargoTracking('${a.id}')">Numarayı Kopyala</button>`
+            : `<button class="b-confirm" onclick="requestApptCargoTracking('${a.id}')">WhatsApp'tan Takip No İste</button>`)
+          : `<button class="b-confirm" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
           <button class="b-remind" onclick="sendAppointmentReminderWhatsApp('${a.id}')">Hatırlatma Gönder</button>`}
           <button class="b-delete" onclick="deleteAppointment('${a.id}')">Sil</button>
         </div>
@@ -6093,10 +6160,10 @@ function renderAppointments(){
     else if(when > now) groups.yaklasan.push(a);
     else groups.gecmis.push(a);
   });
-  groups.yeni.sort((a,b)=>apptCreated(b)-apptCreated(a));
+  groups.yeni.sort((a,b)=>apptEventAt(b)-apptEventAt(a));
   groups.bugun.sort((a,b)=>time(a)-time(b));
   groups.yaklasan.sort((a,b)=>time(a)-time(b));
-  groups.kargo.sort((a,b)=>time(b)-time(a));
+  groups.kargo.sort((a,b)=>Math.max(time(b), apptTrackedAt(b)) - Math.max(time(a), apptTrackedAt(a)));
   groups.gecmis.sort((a,b)=>time(b)-time(a));
 
   const cards = (items) => items.map(a=>apptCardHtml(a, now)).join('');

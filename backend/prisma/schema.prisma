@@ -513,6 +513,12 @@ model Appointment {
   source       AppointmentSource @default(PANEL)
   createdAt    DateTime          @default(now())
 
+  // Web sitesinden gelen kargo talepleri (bkz. src/routes/appointments.js)
+  cargoCode           String?   @unique // müşteriye gösterilen talep numarası (KG-XXXXXX)
+  cargoToken          String?   @unique // kişisel "takip numarası ekle" bağlantısının anahtarı
+  cargoTrackingNumber String? // müşterinin girdiği Yurtiçi Kargo takip numarası
+  cargoTrackingAt     DateTime? // takip numarasının son girildiği an
+
   @@map("appointments")
 }
 
