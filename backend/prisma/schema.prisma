@@ -504,6 +504,11 @@ enum AppointmentSource {
   PANEL
 }
 
+enum AppointmentStatus {
+  COMPLETED
+  CANCELLED
+}
+
 model Appointment {
   id           String            @id @default(uuid())
   customerName String
@@ -518,6 +523,9 @@ model Appointment {
   cargoToken          String?   @unique // kişisel "takip numarası ekle" bağlantısının anahtarı
   cargoTrackingNumber String? // müşterinin girdiği Yurtiçi Kargo takip numarası
   cargoTrackingAt     DateTime? // takip numarasının son girildiği an
+
+  status   AppointmentStatus? // boş = açık; panelden "Tamamlandı" veya "İptal edildi" işaretlenir
+  statusAt DateTime?
 
   @@map("appointments")
 }

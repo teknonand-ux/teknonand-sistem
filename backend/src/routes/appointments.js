@@ -22,6 +22,8 @@ const apptSchema = z.object({
 // Kargo talepleri randevu tablosunda tutulur; açıklamaları bu etiketle başlar ve randevu saati doldurmaz.
 const KARGO_ETIKETI = 'KARGO GÖNDERİMİ';
 const kargoMu = (appt) => String(appt.service || '').startsWith(KARGO_ETIKETI);
+// Randevu saatini dolu tutan kayıtlar: kargo olmayan ve iptal edilmemiş olanlar
+const saatTutar = (appt) => !kargoMu(appt) && appt.status !== 'CANCELLED';
 
 // Web sitesinden gelen yeni talebi işletmeye e-posta ve WhatsApp ile haber verir (yanıtı bekletmez).
 function yeniRandevuBildir(appt) {
@@ -144,10 +146,10 @@ router.get('/slots', slotsLimiter, async (req, res, next) => {
     const { bas, son } = pencere(simdi);
     const kayitlar = await prisma.appointment.findMany({
       where: { datetime: { gte: bas, lt: son } },
-      select: { datetime: true, service: true },
+      select: { datetime: true, service: true, status: true },
     });
     res.set('Cache-Control', 'no-store');
-    res.json(uygunGunler(kayitlar.filter((k) => !kargoMu(k)).map((k) => k.datetime), simdi));
+    res.json(uygunGunler(kayitlar.filter(saatTutar).map((k) => k.datetime), simdi));
   } catch (e) {
     next(e);
   }
@@ -209,21 +211,21 @@ router.post('/web', publicLimiter, webLimiter, async (req, res, next) => {
       if (kargo) {
         const sonGun = await tx.appointment.findMany({
           where: { phone, source: 'WEBSITE', datetime: { gte: new Date(simdi.getTime() - 24 * 60 * 60 * 1000) } },
-          select: { service: true },
+          select: { service: true, status: true },
         });
-        if (sonGun.filter(kargoMu).length >= KARGO_SINIRI) return { red: 'cargo-limit' };
+        if (sonGun.filter((k) => kargoMu(k) && k.status !== 'CANCELLED').length >= KARGO_SINIRI) return { red: 'cargo-limit' };
         return { appt: await tx.appointment.create({ data: { ...kayit, ...kargoKimligi(), datetime: simdi } }) };
       }
       const bekleyen = await tx.appointment.findMany({
         where: { phone, source: 'WEBSITE', datetime: { gte: simdi } },
-        select: { service: true },
+        select: { service: true, status: true },
       });
-      if (bekleyen.filter((k) => !kargoMu(k)).length >= KISI_SINIRI) return { red: 'phone-limit' };
+      if (bekleyen.filter((k) => !kargoMu(k) && !k.status).length >= KISI_SINIRI) return { red: 'phone-limit' };
       const ayniSaat = await tx.appointment.findMany({
         where: { datetime: { gte: slot.an, lt: new Date(slot.an.getTime() + AYAR.aralikDk * 60 * 1000) } },
-        select: { service: true },
+        select: { service: true, status: true },
       });
-      if (ayniSaat.filter((k) => !kargoMu(k)).length >= AYAR.kapasite) return { red: 'slot' };
+      if (ayniSaat.filter(saatTutar).length >= AYAR.kapasite) return { red: 'slot' };
       return { appt: await tx.appointment.create({ data: { ...kayit, datetime: slot.an } }) };
     });
 
@@ -297,6 +299,7 @@ const kargoOzeti = (appt) => ({
   device: String(appt.service || '').split(' — ')[1] || '',
   createdAt: appt.createdAt,
   trackingNumber: appt.cargoTrackingNumber || null,
+  status: appt.status || null,
 });
 
 const BULUNAMADI = 'Talep bulunamadı. Talep numarasını ve talepte yazdığınız telefonu kontrol edin.';
@@ -323,6 +326,7 @@ router.post('/cargo/tracking', kargoLimiter, async (req, res, next) => {
     }
     const appt = await kargoBul(d);
     if (!appt) return reddet(res, 404, 'not-found', BULUNAMADI);
+    if (appt.status) return reddet(res, 409, 'closed', 'Bu talep kapatıldı. Bilgi için lütfen bizi arayın.');
     if (appt.cargoTrackingNumber === no) return res.json(kargoOzeti(appt));
     const yeni = await prisma.appointment.update({
       where: { id: appt.id },
@@ -352,6 +356,22 @@ router.post('/:id/cargo-link', requireAuth, requireEmployee, async (req, res, ne
     if (!appt.cargoToken || !appt.cargoCode) {
       appt = await prisma.appointment.update({ where: { id: appt.id }, data: kargoKimligi() });
     }
+    res.json(appt);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// PATCH /api/appointments/:id/status — panel: "Tamamlandı", "İptal edildi" veya geri alma (null).
+// Müşteriye kendiliğinden mesaj gönderilmez. İptal edilen randevunun saati yeniden açılır.
+const durumSchema = z.object({ status: z.enum(['COMPLETED', 'CANCELLED']).nullable() });
+router.patch('/:id/status', requireAuth, requireEmployee, async (req, res, next) => {
+  try {
+    const { status } = durumSchema.parse(req.body);
+    const appt = await prisma.appointment.update({
+      where: { id: req.params.id },
+      data: { status, statusAt: status ? new Date() : null },
+    });
     res.json(appt);
   } catch (e) {
     next(e);

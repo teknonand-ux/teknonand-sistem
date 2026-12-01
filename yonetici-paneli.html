@@ -198,11 +198,26 @@
   .appt-actions .b-remind:hover{border-color:var(--accent); color:var(--accent);}
   .appt-actions .b-delete{margin-left:auto; background:none; border:1px solid transparent; color:var(--red);}
   .appt-actions .b-delete:hover{border-color:var(--red); background:#FBEDEA;}
+  .appt-actions .b-done, .appt-actions .b-cancel, .appt-actions .b-undo{background:var(--card); border:1px solid;}
+  .appt-actions .b-done{margin-left:auto; border-color:#1F7A4F; color:#15603F;}
+  .appt-actions .b-done:hover{background:#E4F3EC;}
+  .appt-actions .b-cancel{border-color:#C1442A; color:#A93A23;}
+  .appt-actions .b-cancel:hover{background:#FBEDEA;}
+  .appt-actions .b-undo{border-color:var(--line); color:var(--ink);}
+  .appt-actions .b-undo:hover{border-color:var(--accent); color:var(--accent);}
+  .appt-actions .b-done ~ .b-delete{margin-left:0;}
+  .badge.appt-done{color:#fff; background:#1F7A4F;}
+  .badge.appt-cancelled{color:#fff; background:#A93A23;}
+  .appt-item.is-done .appt-date{background:#E4F3EC; color:#15603F;}
+  .appt-item.is-done .appt-date .d-time{background:#15603F;}
+  .appt-item.is-cancelled .appt-date{background:#FBEDEA; color:#A93A23;}
+  .appt-item.is-cancelled .appt-date .d-time{background:#A93A23;}
+  .appt-item.is-cancelled .appt-name, .appt-item.is-cancelled .appt-work{text-decoration:line-through; text-decoration-color:rgba(169,58,35,.55);}
   .appt-past{margin-top:22px;}
   .appt-past summary{cursor:pointer; list-style-position:inside; font-size:12.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); padding:6px 0;}
   .appt-past[open] summary{margin-bottom:8px;}
-  .appt-past .appt-date{background:#EEEDE7; color:var(--ink-soft);}
-  .appt-past .appt-date .d-time{background:var(--ink-soft);}
+  .appt-past:not(.appt-closed) .appt-date{background:#EEEDE7; color:var(--ink-soft);}
+  .appt-past:not(.appt-closed) .appt-date .d-time{background:var(--ink-soft);}
   @media (max-width:640px){
     .appt-item{grid-template-columns:1fr;}
     .appt-date{flex-direction:row; flex-wrap:wrap; justify-content:flex-start; gap:7px; padding:10px 14px;}
@@ -212,6 +227,7 @@
     .appt-body{padding:12px 14px;}
     .appt-line span:last-child{white-space:nowrap;}
     .appt-actions button{flex:1 1 auto;}
+    .appt-actions .b-done{margin-left:0;}
     .appt-actions .b-delete{flex:0 0 auto;}
   }
   .wa-preview{margin-top:10px; display:flex; flex-direction:column; gap:6px;}
@@ -5906,7 +5922,7 @@ function apptSeenAt(){
 
 function unseenAppts(){
   const seen = apptSeenAt();
-  return appointments.filter(a=> a.source==='WEBSITE' && apptEventAt(a) > seen).sort((a,b)=>apptEventAt(b)-apptEventAt(a));
+  return appointments.filter(a=> a.source==='WEBSITE' && !a.status && apptEventAt(a) > seen).sort((a,b)=>apptEventAt(b)-apptEventAt(a));
 }
 
 // Tarayıcılar sesi ancak kullanıcı sayfaya bir kez tıkladıktan sonra çalar
@@ -6102,22 +6118,57 @@ async function requestApptCargoTracking(id){
   }
 }
 
+// "Tamamlandı" / "İptal edildi" / geri alma. Müşteriye mesaj gönderilmez.
+async function setApptStatus(id, status){
+  const a = appointments.find(x=>x.id===id);
+  if(!a) return;
+  const kind = isCargoAppt(a) ? 'kargo talebi' : 'randevu';
+  if(status==='CANCELLED' && !confirm(`${a.customerName} adlı müşterinin ${kind} iptal edildi olarak işaretlensin mi? Müşteriye mesaj gönderilmez.`)) return;
+  try{
+    const updated = await apiFetch(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    appointments = appointments.map(x=>x.id===id ? updated : x);
+    apptHighlight.delete(id);
+    renderAppointments();
+    toast(status==='COMPLETED' ? 'Tamamlandı olarak işaretlendi' : status==='CANCELLED' ? 'İptal edildi olarak işaretlendi' : 'Yeniden açıldı');
+  }catch(e){
+    toast(e.message || 'Durum güncellenemedi');
+  }
+}
+
+function apptActionsHtml(a, cargo){
+  const remove = `<button class="b-delete" onclick="deleteAppointment('${a.id}')">Sil</button>`;
+  if(a.status) return `<button class="b-undo" onclick="setApptStatus('${a.id}', null)">Geri Al</button>${remove}`;
+  const main = cargo
+    ? (a.cargoTrackingNumber
+      ? `<button class="b-confirm" onclick="openApptCargoTracking('${a.id}')">Kargo Sorgula</button>
+          <button class="b-remind" onclick="copyApptCargoTracking('${a.id}')">Numarayı Kopyala</button>`
+      : `<button class="b-confirm" onclick="requestApptCargoTracking('${a.id}')">WhatsApp'tan Takip No İste</button>`)
+    : `<button class="b-confirm" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
+          <button class="b-remind" onclick="sendAppointmentReminderWhatsApp('${a.id}')">Hatırlatma Gönder</button>`;
+  return `${main}
+          <button class="b-done" onclick="setApptStatus('${a.id}', 'COMPLETED')">✓ Tamamlandı</button>
+          <button class="b-cancel" onclick="setApptStatus('${a.id}', 'CANCELLED')">İptal Edildi</button>
+          ${remove}`;
+}
+
 function apptCardHtml(a, now){
   const when = new Date(a.datetime);
   const cargo = isCargoAppt(a);
   const isNew = apptHighlight.has(a.id);
   const past = when < now;
-  const upcoming = !cargo && !past && (when - now) / 3600000 <= 24;
+  const upcoming = !a.status && !cargo && !past && (when - now) / 3600000 <= 24;
   const fmt = (options) => when.toLocaleString('tr-TR', options);
   const badges = [
+    a.status==='COMPLETED' ? '<span class="badge appt-done">Tamamlandı</span>' : '',
+    a.status==='CANCELLED' ? '<span class="badge appt-cancelled">İptal edildi</span>' : '',
     isNew ? '<span class="badge warranty">Yeni</span>' : '',
     cargo ? '<span class="badge invoice-pending">Kargo</span>' : '',
     a.source==='WEBSITE' ? '<span class="badge vat">Web Sitesi</span>' : '',
     upcoming ? '<span class="badge warranty">Yaklaşıyor</span>' : '',
-    !cargo && past ? '<span class="badge no-warranty">Geçti</span>' : ''
+    !a.status && !cargo && past ? '<span class="badge no-warranty">Geçti</span>' : ''
   ].join('');
   return `
-    <div class="appt-item${isNew?' is-new':''}${cargo?' is-cargo':''}">
+    <div class="appt-item${isNew?' is-new':''}${cargo?' is-cargo':''}${a.status==='COMPLETED'?' is-done':''}${a.status==='CANCELLED'?' is-cancelled':''}">
       <div class="appt-date">
         ${cargo ? '<span class="d-icon">📦</span>' : ''}
         <span class="d-day">${fmt({day:'numeric'})}</span>
@@ -6129,21 +6180,16 @@ function apptCardHtml(a, now){
         <div class="appt-head"><span class="appt-name">${esc(a.customerName)}</span><span class="appt-badges">${badges}</span></div>
         <a class="appt-phone" href="tel:${esc(String(a.phone).replace(/[^\d+]/g,''))}">${esc(a.phone)}</a>
         ${apptWorkHtml(a)}
-        ${cargo ? apptCargoHtml(a) : ''}
+        ${cargo && !(a.status && !a.cargoTrackingNumber) ? apptCargoHtml(a) : ''}
         <div class="appt-actions">
-          ${cargo ? (a.cargoTrackingNumber
-            ? `<button class="b-confirm" onclick="openApptCargoTracking('${a.id}')">Kargo Sorgula</button>
-          <button class="b-remind" onclick="copyApptCargoTracking('${a.id}')">Numarayı Kopyala</button>`
-            : `<button class="b-confirm" onclick="requestApptCargoTracking('${a.id}')">WhatsApp'tan Takip No İste</button>`)
-          : `<button class="b-confirm" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
-          <button class="b-remind" onclick="sendAppointmentReminderWhatsApp('${a.id}')">Hatırlatma Gönder</button>`}
-          <button class="b-delete" onclick="deleteAppointment('${a.id}')">Sil</button>
+          ${apptActionsHtml(a, cargo)}
         </div>
       </div>
     </div>`;
 }
 
-let apptPastOpen = false; // liste yenilenince "Geçmiş" bölümü kullanıcının bıraktığı gibi kalsın
+let apptPastOpen = false;   // liste yenilenince kapalı bölümler kullanıcının bıraktığı gibi kalsın
+let apptClosedOpen = false;
 
 function renderAppointments(){
   const list = document.getElementById('appointmentList');
@@ -6151,10 +6197,11 @@ function renderAppointments(){
   updateApptAlert();
   const now = new Date();
   const time = (a) => new Date(a.datetime).getTime();
-  const groups = { yeni:[], bugun:[], yaklasan:[], kargo:[], gecmis:[] };
+  const groups = { yeni:[], bugun:[], yaklasan:[], kargo:[], gecmis:[], kapali:[] };
   appointments.forEach(a=>{
     const when = new Date(a.datetime);
-    if(apptHighlight.has(a.id)) groups.yeni.push(a);
+    if(a.status) groups.kapali.push(a);
+    else if(apptHighlight.has(a.id)) groups.yeni.push(a);
     else if(isCargoAppt(a)) groups.kargo.push(a);
     else if(when.toDateString() === now.toDateString()) groups.bugun.push(a);
     else if(when > now) groups.yaklasan.push(a);
@@ -6166,6 +6213,9 @@ function renderAppointments(){
   groups.kargo.sort((a,b)=>Math.max(time(b), apptTrackedAt(b)) - Math.max(time(a), apptTrackedAt(a)));
   groups.gecmis.sort((a,b)=>time(b)-time(a));
 
+  const statusTime = (a) => new Date(a.statusAt || a.datetime).getTime();
+  groups.kapali.sort((a,b)=>statusTime(b)-statusTime(a));
+
   const cards = (items) => items.map(a=>apptCardHtml(a, now)).join('');
   const section = (title, items, cls='') => items.length
     ? `<div class="appt-group ${cls}">${title} <b>${items.length}</b></div>${cards(items)}` : '';
@@ -6176,9 +6226,11 @@ function renderAppointments(){
     section('Kargo talepleri', groups.kargo)
   ].join('');
   const past = groups.gecmis.length
-    ? `<details class="appt-past" ${apptPastOpen?'open':''} ontoggle="apptPastOpen=this.open"><summary>Geçmiş randevular (${groups.gecmis.length})</summary>${cards(groups.gecmis)}</details>` : '';
+    ? `<details class="appt-past" ${apptPastOpen?'open':''} ontoggle="apptPastOpen=this.open"><summary>Geçmiş, işaretlenmemiş randevular (${groups.gecmis.length})</summary>${cards(groups.gecmis)}</details>` : '';
+  const closed = groups.kapali.length
+    ? `<details class="appt-past appt-closed" ${apptClosedOpen?'open':''} ontoggle="apptClosedOpen=this.open"><summary>Tamamlanan ve iptal edilenler (${groups.kapali.length})</summary>${cards(groups.kapali)}</details>` : '';
   list.innerHTML = appointments.length
-    ? (open || '<p class="empty">Bekleyen randevu yok</p>') + past
+    ? (open || '<p class="empty">Bekleyen randevu yok</p>') + past + closed
     : `<p class="empty">Henüz randevu yok</p>`;
 }
 
