@@ -47,21 +47,6 @@ function yeniRandevuBildir(appt) {
     .catch((e) => console.error('Randevu WhatsApp bildirimi gönderilemedi:', e.message));
 }
 
-// POST /api/appointments — herkese açık (eski randevu-al.html). Site sayfası /web ucunu kullanır;
-// randevu-al.html yeni sayfaya yönlendirildikten sonra bu uç kaldırılabilir.
-router.post('/', publicLimiter, async (req, res, next) => {
-  try {
-    const data = apptSchema.parse(req.body);
-    const appt = await prisma.appointment.create({
-      data: { ...data, datetime: new Date(data.datetime), source: 'WEBSITE' },
-    });
-    yeniRandevuBildir(appt);
-    res.status(201).json(appt);
-  } catch (e) {
-    next(e);
-  }
-});
-
 // ---------------------------------------------------------------------------
 // Site randevu sayfası (teknonand.com/destek/randevu/)
 // ---------------------------------------------------------------------------

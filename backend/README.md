@@ -15,7 +15,7 @@ Node.js + Express + Prisma (PostgreSQL) REST API.
   `admin-only` sayfalarına (Kasa, Kâr/Zarar, Etiket/Belge Tasarımı) erişimi
   sunucu tarafında da kısıtlar.
 - **Herkese açık uç noktalar** (girişsiz, oran sınırlamalı):
-  `POST /api/appointments` (randevu formu), `GET /api/track/:code` ve
+  `POST /api/appointments/web` (site randevu ve kargo formu), `GET /api/track/:code` ve
   `POST /api/track/:code/approve` (cihaz takip + fiyat onayı).
 - **Dosya/resim depolama:** Veritabanına gömülmez. `device_images.url` ve
   logo gibi alanlar için S3 uyumlu bir nesne depolama (ör. Cloudflare R2,
@@ -64,7 +64,7 @@ Sağlık kontrolü: `GET http://localhost:3000/health`
 | Bayiler (panel) | `GET/POST /api/dealers`, `POST /api/dealers/:id/transactions` |
 | Bayi portalı | `GET /api/dealers/me`, `GET /api/dealers/me/devices`, `POST /api/dealers/me/devices/:id/approve` |
 | Personel | `GET/POST/PATCH/DELETE /api/employees` |
-| Randevular | `GET /api/appointments/slots` ve `POST /api/appointments/web` (public, teknonand.com/destek/randevu/; saat kuralları `src/lib/appointmentSlots.js`), `POST /api/appointments/cargo/status` ve `/cargo/tracking` (public, kargo takip numarası; bağlantı anahtarı veya talep no + telefon), `POST /api/appointments/:id/cargo-link` (panel), `PATCH /api/appointments/:id/status` (panel; tamamlandı / iptal), `POST /api/appointments` (public, eski form), `GET /api/appointments`, `POST /api/appointments/panel` (panel) |
+| Randevular | `GET /api/appointments/slots` ve `POST /api/appointments/web` (public, teknonand.com/destek/randevu/; saat kuralları `src/lib/appointmentSlots.js`), `POST /api/appointments/cargo/status` ve `/cargo/tracking` (public, kargo takip numarası; bağlantı anahtarı veya talep no + telefon), `POST /api/appointments/:id/cargo-link` (panel), `PATCH /api/appointments/:id/status` (panel; tamamlandı / iptal), `GET /api/appointments`, `POST /api/appointments/panel` (panel) |
 | Takip portalı | `GET /api/track/:code` (public), `POST /api/track/:code/approve` (public) |
 | Ayarlar | `GET/PUT /api/settings/:key` (`exchangeRate`, `labelDesign`, `companyInfo`) |
 | Raporlar | `GET /api/reports/cashbox`, `POST /api/reports/cashbox/expense`, `GET /api/reports/profit` |
