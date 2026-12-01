@@ -155,11 +155,59 @@
   .row-click:hover{background:#FBFAF7;}
 
   /* Appointments */
-  .appt-item{border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px;}
-  .appt-top{display:flex; justify-content:space-between; align-items:flex-start;}
-  .appt-name{font-weight:600; font-size:14px;}
-  .appt-when{font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent); margin-top:2px;}
-  .appt-service{font-size:12.5px; color:var(--ink-soft); margin-top:4px;}
+  .appt-group{display:flex; align-items:center; gap:8px; margin:22px 0 10px; font-size:12.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft);}
+  .appt-group:first-child{margin-top:6px;}
+  .appt-group b{min-width:22px; padding:1px 7px; border-radius:20px; background:var(--paper); border:1px solid var(--line); font-size:11.5px; letter-spacing:0; text-align:center; color:var(--ink);}
+  .appt-group.g-new{color:var(--green);}
+  .appt-item{display:grid; grid-template-columns:104px minmax(0,1fr); border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden; margin-bottom:12px; box-shadow:0 1px 2px rgba(20,22,30,.04);}
+  .appt-date{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:14px 8px; background:#EAF0FF; color:#1E3FB8; text-align:center;}
+  .appt-date .d-day{font-family:'Space Grotesk',sans-serif; font-size:34px; font-weight:700; line-height:1;}
+  .appt-date .d-month{font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;}
+  .appt-date .d-week{font-size:12px; opacity:.8;}
+  .appt-date .d-time{margin-top:8px; padding:4px 10px; border-radius:8px; background:#1E3FB8; color:#fff; font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:600;}
+  .appt-date .d-icon{font-size:26px; line-height:1; margin-bottom:4px;}
+  .appt-item.is-cargo .appt-date{background:#FFF2DA; color:#8A5200;}
+  .appt-item.is-cargo .appt-date .d-time{background:#8A5200;}
+  .appt-body{padding:14px 18px; min-width:0;}
+  .appt-head{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px;}
+  .appt-name{font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:18px; line-height:1.3; color:var(--ink); overflow-wrap:anywhere;}
+  .appt-badges{display:flex; flex-wrap:wrap; gap:6px;}
+  .appt-phone{display:inline-block; margin-top:2px; font-family:'JetBrains Mono',monospace; font-size:14.5px; font-weight:600; color:var(--ink); text-decoration:none;}
+  .appt-phone:hover{color:var(--accent); text-decoration:underline;}
+  .appt-work{margin-top:12px; border:1px solid var(--line); border-radius:10px; overflow:hidden;}
+  .appt-device{padding:9px 12px; background:var(--paper); font-size:14.5px; font-weight:700;}
+  .appt-line{display:flex; justify-content:space-between; gap:16px; padding:9px 12px; border-top:1px solid var(--line); font-size:14px; line-height:1.45;}
+  .appt-line span:last-child{white-space:nowrap; font-weight:600; font-variant-numeric:tabular-nums;}
+  .appt-line.is-total{background:#F1F9F4; font-weight:700;}
+  .appt-line.is-total span:last-child{font-size:16px; color:#15603F;}
+  .appt-line small{display:block; font-size:12px; font-weight:500; color:var(--ink-soft);}
+  .appt-service{margin-top:10px; font-size:14px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere;}
+  .appt-note{margin-top:10px; padding:9px 12px; border-left:3px solid var(--amber); border-radius:0 8px 8px 0; background:#FFF8EC; font-size:13.5px; line-height:1.5; overflow-wrap:anywhere;}
+  .appt-note strong{display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:#8A5200;}
+  .appt-actions{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px;}
+  .appt-actions button{border-radius:9px; padding:9px 14px; font-size:13px; font-weight:600; cursor:pointer;}
+  .appt-actions .b-confirm{background:#1F7A4F; border:1px solid #1F7A4F; color:#fff;}
+  .appt-actions .b-confirm:hover{background:#17603E;}
+  .appt-actions .b-remind{background:var(--card); border:1px solid var(--line); color:var(--ink);}
+  .appt-actions .b-remind:hover{border-color:var(--accent); color:var(--accent);}
+  .appt-actions .b-delete{margin-left:auto; background:none; border:1px solid transparent; color:var(--red);}
+  .appt-actions .b-delete:hover{border-color:var(--red); background:#FBEDEA;}
+  .appt-past{margin-top:22px;}
+  .appt-past summary{cursor:pointer; list-style-position:inside; font-size:12.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); padding:6px 0;}
+  .appt-past[open] summary{margin-bottom:8px;}
+  .appt-past .appt-date{background:#EEEDE7; color:var(--ink-soft);}
+  .appt-past .appt-date .d-time{background:var(--ink-soft);}
+  @media (max-width:640px){
+    .appt-item{grid-template-columns:1fr;}
+    .appt-date{flex-direction:row; flex-wrap:wrap; justify-content:flex-start; gap:7px; padding:10px 14px;}
+    .appt-date .d-day{font-size:22px;}
+    .appt-date .d-time{margin:0 0 0 auto;}
+    .appt-date .d-icon{font-size:18px; margin:0;}
+    .appt-body{padding:12px 14px;}
+    .appt-line span:last-child{white-space:nowrap;}
+    .appt-actions button{flex:1 1 auto;}
+    .appt-actions .b-delete{flex:0 0 auto;}
+  }
   .wa-preview{margin-top:10px; display:flex; flex-direction:column; gap:6px;}
   .wa-bubble{background:#E8F8EF; border:1px solid #CDEBDB; border-radius:9px; padding:8px 11px; font-size:12px; line-height:1.45;}
   .wa-bubble .wa-to{font-weight:700; color:var(--green); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; display:block; margin-bottom:3px;}
@@ -684,7 +732,7 @@
         <button class="primary" onclick="createAppointment()">Randevu Oluştur</button>
       </div>
       <div class="card">
-        <h3>Yaklaşan Randevular</h3>
+        <h3>Randevular ve Kargo Talepleri</h3>
         <div id="appointmentList"></div>
       </div>
     </div>
@@ -5950,38 +5998,121 @@ document.addEventListener('visibilitychange', ()=>{
   if(!document.hidden && currentUserId) renderAppointments();
 });
 
+// Web sitesinden gelen açıklamayı parçalarına ayırır. Biçim (bkz. backend/src/routes/appointments.js):
+//   [KARGO GÖNDERİMİ — ]cihaz — işlem[: fiyat][ + işlem[: fiyat]] — Listede X | Liste toplamı X — Müşteri notu: …
+// Ayrıştırılamayan (panelden elle yazılan) metin olduğu gibi gösterilir.
+function parseApptService(a){
+  if(a.source!=='WEBSITE' || !a.service) return null;
+  let text = String(a.service), note = '';
+  const noteAt = text.indexOf(' — Müşteri notu: ');
+  if(noteAt > -1){ note = text.slice(noteAt + ' — Müşteri notu: '.length); text = text.slice(0, noteAt); }
+  const parts = text.split(' — ').map(s=>s.trim()).filter(Boolean);
+  if(parts[0]==='KARGO GÖNDERİMİ') parts.shift();
+  if(parts.length < 2) return null;
+  const device = parts.shift();
+  let total = '', single = '';
+  const works = [];
+  parts.forEach(p=>{
+    if(p.startsWith('Liste toplamı ')) total = p.slice('Liste toplamı '.length);
+    else if(p.startsWith('Listede ')) single = p.slice('Listede '.length);
+    else works.push(p);
+  });
+  const lines = works.join(' — ').split(' + ').map(w=>{
+    const m = w.match(/^(.*): ([\d.]+ ₺)$/);
+    return m ? { name:m[1], price:m[2] } : { name:w, price:'' };
+  });
+  if(single && lines.length===1) lines[0].price = single;
+  const extra = total.indexOf(' + ');
+  return { device, lines, note,
+    total: extra > -1 ? total.slice(0, extra) : total,
+    totalNote: extra > -1 ? total.slice(extra + 3) : '' };
+}
+
+function apptWorkHtml(a){
+  const p = parseApptService(a);
+  if(!p) return a.service ? `<div class="appt-service">${esc(a.service.replace(/^KARGO GÖNDERİMİ — /,''))}</div>` : '';
+  const many = p.lines.length > 1;
+  return `<div class="appt-work">
+      <div class="appt-device">${esc(p.device)}</div>
+      ${p.lines.map(l=>`<div class="appt-line"><span>${esc(l.name)}</span><span>${l.price ? esc(l.price) : (many || p.total ? '—' : '')}</span></div>`).join('')}
+      ${many && p.total ? `<div class="appt-line is-total"><span>Liste toplamı${p.totalNote?`<small>+ ${esc(p.totalNote)}</small>`:''}</span><span>${esc(p.total)}</span></div>` : ''}
+    </div>
+    ${p.note ? `<div class="appt-note"><strong>Müşteri notu</strong>${esc(p.note)}</div>` : ''}`;
+}
+
+function apptCardHtml(a, now){
+  const when = new Date(a.datetime);
+  const cargo = isCargoAppt(a);
+  const isNew = apptHighlight.has(a.id);
+  const past = when < now;
+  const upcoming = !cargo && !past && (when - now) / 3600000 <= 24;
+  const fmt = (options) => when.toLocaleString('tr-TR', options);
+  const badges = [
+    isNew ? '<span class="badge warranty">Yeni</span>' : '',
+    cargo ? '<span class="badge invoice-pending">Kargo</span>' : '',
+    a.source==='WEBSITE' ? '<span class="badge vat">Web Sitesi</span>' : '',
+    upcoming ? '<span class="badge warranty">Yaklaşıyor</span>' : '',
+    !cargo && past ? '<span class="badge no-warranty">Geçti</span>' : ''
+  ].join('');
+  return `
+    <div class="appt-item${isNew?' is-new':''}${cargo?' is-cargo':''}">
+      <div class="appt-date">
+        ${cargo ? '<span class="d-icon">📦</span>' : ''}
+        <span class="d-day">${fmt({day:'numeric'})}</span>
+        <span class="d-month">${fmt({month:'short'})}</span>
+        <span class="d-week">${cargo ? 'Talep' : fmt({weekday:'long'})}</span>
+        <span class="d-time">${fmt({hour:'2-digit', minute:'2-digit'})}</span>
+      </div>
+      <div class="appt-body">
+        <div class="appt-head"><span class="appt-name">${esc(a.customerName)}</span><span class="appt-badges">${badges}</span></div>
+        <a class="appt-phone" href="tel:${esc(String(a.phone).replace(/[^\d+]/g,''))}">${esc(a.phone)}</a>
+        ${apptWorkHtml(a)}
+        <div class="appt-actions">
+          ${cargo ? '' : `<button class="b-confirm" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
+          <button class="b-remind" onclick="sendAppointmentReminderWhatsApp('${a.id}')">Hatırlatma Gönder</button>`}
+          <button class="b-delete" onclick="deleteAppointment('${a.id}')">Sil</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+let apptPastOpen = false; // liste yenilenince "Geçmiş" bölümü kullanıcının bıraktığı gibi kalsın
+
 function renderAppointments(){
   const list = document.getElementById('appointmentList');
   if(!list) return;
   updateApptAlert();
-  // Yeni gelen web talepleri en üstte, diğerleri tarih sırasında
-  const sorted = appointments.slice().sort((a,b)=>
-    (apptHighlight.has(b.id) - apptHighlight.has(a.id)) || (new Date(a.datetime) - new Date(b.datetime)));
   const now = new Date();
-  list.innerHTML = sorted.length ? sorted.map(a=>{
+  const time = (a) => new Date(a.datetime).getTime();
+  const groups = { yeni:[], bugun:[], yaklasan:[], kargo:[], gecmis:[] };
+  appointments.forEach(a=>{
     const when = new Date(a.datetime);
-    const cargo = isCargoAppt(a);
-    const isNew = apptHighlight.has(a.id);
-    const past = when < now;
-    const hoursAway = (when - now) / 3600000;
-    const upcoming = !cargo && !past && hoursAway <= 24;
-    const whenText = when.toLocaleString('tr-TR', {dateStyle:'medium', timeStyle:'short'});
-    return `
-    <div class="appt-item${isNew?' is-new':''}">
-      <div class="appt-top">
-        <div>
-          <div class="appt-name">${esc(a.customerName)} <span style="color:var(--ink-soft); font-weight:400;">· ${esc(a.phone)}</span> ${a.source==='WEBSITE' ? '<span class="badge vat" style="margin-left:4px;">Web Sitesi</span>' : ''} ${isNew ? '<span class="badge warranty" style="margin-left:4px;">Yeni</span>' : ''} ${cargo ? '<span class="badge invoice-pending" style="margin-left:4px;">Kargo</span>' : ''} ${upcoming ? '<span class="badge warranty" style="margin-left:4px;">Yaklaşıyor</span>' : ''}</div>
-          <div class="appt-when">${cargo ? `Talep: ${whenText}` : `${whenText} ${past?'(geçti)':''}`}</div>
-          ${a.service ? `<div class="appt-service">${esc(a.service)}</div>` : ''}
-        </div>
-        <button class="ghost" onclick="deleteAppointment('${a.id}')">Sil</button>
-      </div>
-      ${cargo ? '' : `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-        <button class="ghost" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
-        <button class="ghost" onclick="sendAppointmentReminderWhatsApp('${a.id}')">Hatırlatma Gönder</button>
-      </div>`}
-    </div>`;
-  }).join('') : `<p class="empty">Henüz randevu yok</p>`;
+    if(apptHighlight.has(a.id)) groups.yeni.push(a);
+    else if(isCargoAppt(a)) groups.kargo.push(a);
+    else if(when.toDateString() === now.toDateString()) groups.bugun.push(a);
+    else if(when > now) groups.yaklasan.push(a);
+    else groups.gecmis.push(a);
+  });
+  groups.yeni.sort((a,b)=>apptCreated(b)-apptCreated(a));
+  groups.bugun.sort((a,b)=>time(a)-time(b));
+  groups.yaklasan.sort((a,b)=>time(a)-time(b));
+  groups.kargo.sort((a,b)=>time(b)-time(a));
+  groups.gecmis.sort((a,b)=>time(b)-time(a));
+
+  const cards = (items) => items.map(a=>apptCardHtml(a, now)).join('');
+  const section = (title, items, cls='') => items.length
+    ? `<div class="appt-group ${cls}">${title} <b>${items.length}</b></div>${cards(items)}` : '';
+  const open = [
+    section('Yeni gelenler', groups.yeni, 'g-new'),
+    section('Bugün', groups.bugun),
+    section('Yaklaşan', groups.yaklasan),
+    section('Kargo talepleri', groups.kargo)
+  ].join('');
+  const past = groups.gecmis.length
+    ? `<details class="appt-past" ${apptPastOpen?'open':''} ontoggle="apptPastOpen=this.open"><summary>Geçmiş randevular (${groups.gecmis.length})</summary>${cards(groups.gecmis)}</details>` : '';
+  list.innerHTML = appointments.length
+    ? (open || '<p class="empty">Bekleyen randevu yok</p>') + past
+    : `<p class="empty">Henüz randevu yok</p>`;
 }
 
 async function sendAppointmentConfirmationWhatsApp(id){
