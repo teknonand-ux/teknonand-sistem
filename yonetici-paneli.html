@@ -4298,10 +4298,10 @@ function renderDealerDeviceList(){
     const total = (d.parts||[]).reduce((s,p)=>s+lineGross(p),0);
     return `
     <tr class="row-click" onclick="openDevice('${d.id}')">
-      <td class="code">${esc(d.trackingCode)}</td><td>${esc(d.model)}</td><td>${esc(d.customer.fullName)}</td><td>${pill(d.status)}</td>
+      <td class="code">${esc(d.trackingCode)}</td><td>${esc(d.model)}</td><td style="white-space:nowrap;">${new Date(d.receivedAt || d.createdAt).toLocaleDateString('tr-TR')}</td><td>${esc(d.customer.fullName)}</td><td>${pill(d.status)}</td>
       <td class="code">₺${total.toFixed(2)}</td>
     </tr>`;
-  }).join('') : `<tr><td colspan="5" class="empty">${query?'Eşleşen cihaz bulunamadı':'Bu bayiye bağlı cihaz yok'}</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="empty">${query?'Eşleşen cihaz bulunamadı':'Bu bayiye bağlı cihaz yok'}</td></tr>`;
 }
 
 let lastDealerReport = null;
@@ -4436,7 +4436,7 @@ function renderDealerDetail(){
         <button class="ghost dealer-search-mode-btn" data-mode="model" onclick="setDealerSearchMode('model')">Cihaz Modeli ile Bul</button>
       </div>
       <input id="dealer-device-search" placeholder="Aramak için yazmaya başlayın..." oninput="renderDealerDeviceList()" style="margin-bottom:12px;">
-      <table><thead><tr><th>Kod</th><th>Model</th><th>Müşteri</th><th>Durum</th><th>Tamir Fiyatı</th></tr></thead>
+      <table><thead><tr><th>Kod</th><th>Model</th><th>Giriş Tarihi</th><th>Müşteri</th><th>Durum</th><th>Tamir Fiyatı</th></tr></thead>
         <tbody id="dealerDeviceTable" class="mini-list"></tbody></table>
     </div>
 
