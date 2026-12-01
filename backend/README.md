@@ -64,7 +64,7 @@ Sağlık kontrolü: `GET http://localhost:3000/health`
 | Bayiler (panel) | `GET/POST /api/dealers`, `POST /api/dealers/:id/transactions` |
 | Bayi portalı | `GET /api/dealers/me`, `GET /api/dealers/me/devices`, `POST /api/dealers/me/devices/:id/approve` |
 | Personel | `GET/POST/PATCH/DELETE /api/employees` |
-| Randevular | `POST /api/appointments` (public), `GET/POST /api/appointments` (panel) |
+| Randevular | `GET /api/appointments/slots` ve `POST /api/appointments/web` (public, teknonand.com/destek/randevu/; saat kuralları `src/lib/appointmentSlots.js`), `POST /api/appointments` (public, eski form), `GET /api/appointments`, `POST /api/appointments/panel` (panel) |
 | Takip portalı | `GET /api/track/:code` (public), `POST /api/track/:code/approve` (public) |
 | Ayarlar | `GET/PUT /api/settings/:key` (`exchangeRate`, `labelDesign`, `companyInfo`) |
 | Raporlar | `GET /api/reports/cashbox`, `POST /api/reports/cashbox/expense`, `GET /api/reports/profit` |

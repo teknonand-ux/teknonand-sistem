@@ -240,6 +240,24 @@
   }
   .toast.show{opacity:1;}
 
+  /* Web sitesinden gelen yeni randevu / kargo talebi uyarısı */
+  .appt-alert{
+    position:fixed; top:16px; right:16px; z-index:3000; width:min(360px, calc(100vw - 24px));
+    background:var(--card); color:var(--ink); border:2px solid var(--green); border-radius:14px;
+    padding:14px 16px; box-shadow:0 14px 40px rgba(0,0,0,.22);
+  }
+  .appt-alert[hidden]{display:none;}
+  .appt-alert-title{font-weight:700; font-size:14.5px; margin-bottom:4px;}
+  .appt-alert-item{border-top:1px solid var(--line); padding:8px 0; font-size:12.5px; line-height:1.45;}
+  .appt-alert-item span{display:block; color:var(--ink-soft);}
+  .appt-alert-more{font-size:12px; color:var(--ink-soft); padding-bottom:6px;}
+  .appt-alert-actions{display:flex; gap:8px; align-items:center; justify-content:flex-end; margin-top:6px;}
+  .appt-alert-actions button.primary{margin-top:0; padding:9px 14px;}
+  .appt-item.is-new{border-color:var(--green); box-shadow:0 0 0 1px var(--green);}
+  @media (max-width:820px){
+    .appt-alert{top:auto; left:12px; right:12px; width:auto; bottom:calc(64px + env(safe-area-inset-bottom));}
+  }
+
   /* Label print */
   #printLabel, #printForm{display:none;}
   .label-editor{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
@@ -379,7 +397,7 @@
       <button data-view="devices">Cihazlar<span id="devicesNavBadge" class="wa-unread-badge" style="display:none;"></span></button>
       <button data-view="customers">Müşteriler</button>
       <button data-view="whatsapp-inbox">Mesajlar<span id="waNavBadge" class="wa-unread-badge" style="display:none;"></span><span id="igNavBadge" class="wa-unread-badge" style="display:none;"></span></button>
-      <button data-view="appointments">Randevular</button>
+      <button data-view="appointments">Randevular<span id="apptNavBadge" class="wa-unread-badge" style="display:none;"></span></button>
       <button data-view="stock">Stok</button>
       <button data-view="suppliers">Toptancı</button>
       <button data-view="employees" class="admin-only">Personel</button>
@@ -1112,6 +1130,14 @@
   </main>
 </div>
 <div class="toast" id="toast"></div>
+<div class="appt-alert" id="apptAlert" role="alert" hidden>
+  <div class="appt-alert-title" id="apptAlertTitle"></div>
+  <div id="apptAlertList"></div>
+  <div class="appt-alert-actions">
+    <button class="ghost" onclick="dismissApptAlert()">Kapat</button>
+    <button class="primary" onclick="openNewAppointments()">Randevuları Gör</button>
+  </div>
+</div>
 <div id="printLabel" style="flex-direction:column; align-items:center; justify-content:center; gap:6px; text-align:center; font-family:'Inter',sans-serif; box-sizing:border-box; padding:10px;">
   <div class="lbl-header">
     <img id="pl-logo" src="logo.png" style="display:block;">
@@ -4011,7 +4037,8 @@ async function startSession(user){
   startWaPolling();
   loadInstagramConversations().catch(()=>{});
   startIgPolling();
-  const lastView = localStorage.getItem('teknonand_admin_last_view');
+  startApptPolling();
+  const lastView =localStorage.getItem('teknonand_admin_last_view');
   if(!lastView || !RESTORABLE_VIEWS.has(lastView) || !switchView(lastView)){
     switchView('dashboard');
   }
@@ -4034,6 +4061,7 @@ function doLogout(){
   authToken = null;
   stopWaPolling();
   stopIgPolling();
+  resetApptAlert();
   waConversations = []; waActiveConvId = null;
   igConversations = []; igActiveConvId = null; igLoaded = false; inboxChannel = 'whatsapp';
   localStorage.removeItem('teknonand_admin_token');
@@ -5792,30 +5820,166 @@ async function deleteAppointment(id){
   renderAppointments();
 }
 
+// ---------------------------------------------------------------------------
+// Web sitesinden gelen yeni randevu / kargo talebi uyarısı
+// Liste belirli aralıkla yenilenir; Randevular sayfası açılana kadar menüde sayı, sekme
+// başlığında sayı ve ekranda uyarı kutusu gösterilir. "Görüldü" bilgisi bu tarayıcıda tutulur.
+// ---------------------------------------------------------------------------
+const APPT_SEEN_KEY = 'teknonand_admin_appt_seen'; // görülen en yeni web talebinin oluşturulma zamanı (ms)
+const APPT_POLL_MS = 45000;
+const APPT_PAGE_TITLE = document.title;
+let apptPollTimer = null;
+let apptAlerted = new Set();   // bu oturumda sesli uyarısı verilen kayıtlar
+let apptHighlight = new Set(); // listede "Yeni" diye işaretlenen kayıtlar
+let apptAudio = null;
+
+// Sitedeki kargo talepleri randevu listesine bu etiketle düşer (bkz. backend/src/routes/appointments.js)
+const isCargoAppt = (a) => String(a.service || '').startsWith('KARGO GÖNDERİMİ');
+const apptCreated = (a) => new Date(a.createdAt).getTime() || 0;
+
+function apptSeenAt(){
+  let seen = Number(localStorage.getItem(APPT_SEEN_KEY));
+  if(!seen){
+    seen = Date.now() - 24*60*60*1000; // ilk kullanımda son 24 saatin talepleri "yeni" sayılır
+    localStorage.setItem(APPT_SEEN_KEY, String(seen));
+  }
+  return seen;
+}
+
+function unseenAppts(){
+  const seen = apptSeenAt();
+  return appointments.filter(a=> a.source==='WEBSITE' && apptCreated(a) > seen).sort((a,b)=>apptCreated(b)-apptCreated(a));
+}
+
+// Tarayıcılar sesi ancak kullanıcı sayfaya bir kez tıkladıktan sonra çalar
+function unlockApptSound(){
+  try{
+    apptAudio = apptAudio || new (window.AudioContext || window.webkitAudioContext)();
+    apptAudio.resume();
+  }catch(e){ /* ses desteklenmiyorsa görsel uyarı yeterli */ }
+}
+document.addEventListener('click', unlockApptSound, { once:true });
+
+function playApptSound(){
+  if(!apptAudio || apptAudio.state !== 'running') return;
+  [880, 1175].forEach((frequency, i)=>{
+    const osc = apptAudio.createOscillator(), gain = apptAudio.createGain();
+    const start = apptAudio.currentTime + i*0.18;
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.2, start+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start+0.16);
+    osc.connect(gain); gain.connect(apptAudio.destination);
+    osc.start(start); osc.stop(start+0.17);
+  });
+}
+
+function updateApptAlert(){
+  if(!currentUserId) return;
+  const viewing = !document.hidden && document.getElementById('view-appointments')?.classList.contains('active');
+  const unseen = unseenAppts();
+  const arrived = unseen.filter(a=>!apptAlerted.has(a.id));
+  arrived.forEach(a=>apptAlerted.add(a.id));
+
+  if(viewing && unseen.length){
+    unseen.forEach(a=>apptHighlight.add(a.id));
+    localStorage.setItem(APPT_SEEN_KEY, String(apptCreated(unseen[0])));
+  }
+  const count = viewing ? 0 : unseen.length;
+
+  const badge = document.getElementById('apptNavBadge');
+  if(badge){
+    badge.style.display = count ? 'inline-block' : 'none';
+    badge.textContent = count > 99 ? '99+' : String(count);
+  }
+  document.title = count ? `(${count}) Yeni talep — ${APPT_PAGE_TITLE}` : APPT_PAGE_TITLE;
+
+  const box = document.getElementById('apptAlert');
+  if(!count){
+    box.hidden = true;
+  }else if(arrived.length || !box.hidden){
+    document.getElementById('apptAlertTitle').textContent = count===1 ? 'Web sitesinden yeni talep' : `Web sitesinden ${count} yeni talep`;
+    document.getElementById('apptAlertList').innerHTML = unseen.slice(0,3).map(a=>{
+      const cargo = isCargoAppt(a);
+      const when = new Date(a.datetime).toLocaleString('tr-TR', {dateStyle:'medium', timeStyle:'short'});
+      return `<div class="appt-alert-item"><strong>${cargo?'📦 Kargo':'📅 Randevu'} · ${esc(a.customerName)}</strong><span>${cargo?'Talep':'Randevu'}: ${when} · ${esc(a.phone)}</span>${a.service?`<span>${esc(a.service)}</span>`:''}</div>`;
+    }).join('') + (count>3 ? `<div class="appt-alert-more">+ ${count-3} talep daha</div>` : '');
+    box.hidden = false;
+  }
+
+  if(arrived.length){
+    playApptSound();
+    if(viewing) toast(arrived.length===1 ? `Yeni talep: ${arrived[0].customerName}` : `${arrived.length} yeni talep geldi`);
+  }
+}
+
+function dismissApptAlert(){
+  document.getElementById('apptAlert').hidden = true;
+}
+
+function openNewAppointments(){
+  if(switchView('appointments')) refreshViewData('appointments');
+}
+
+function startApptPolling(){
+  stopApptPolling();
+  apptPollTimer = setInterval(async ()=>{
+    try{
+      const list = await apiFetch('/appointments');
+      if(!currentUserId) return;
+      appointments = list;
+      renderAppointments();
+    }catch(e){ /* ağ hatasında bir sonraki turda yeniden denenir */ }
+  }, APPT_POLL_MS);
+}
+
+function stopApptPolling(){
+  if(apptPollTimer) clearInterval(apptPollTimer);
+  apptPollTimer = null;
+}
+
+function resetApptAlert(){
+  stopApptPolling();
+  apptAlerted = new Set(); apptHighlight = new Set();
+  dismissApptAlert();
+  document.title = APPT_PAGE_TITLE;
+}
+
+// Sekmeye geri dönüldüğünde uyarı durumu güncellensin
+document.addEventListener('visibilitychange', ()=>{
+  if(!document.hidden && currentUserId) renderAppointments();
+});
+
 function renderAppointments(){
   const list = document.getElementById('appointmentList');
   if(!list) return;
-  const sorted = appointments.slice().sort((a,b)=> new Date(a.datetime) - new Date(b.datetime));
+  updateApptAlert();
+  // Yeni gelen web talepleri en üstte, diğerleri tarih sırasında
+  const sorted = appointments.slice().sort((a,b)=>
+    (apptHighlight.has(b.id) - apptHighlight.has(a.id)) || (new Date(a.datetime) - new Date(b.datetime)));
   const now = new Date();
   list.innerHTML = sorted.length ? sorted.map(a=>{
     const when = new Date(a.datetime);
+    const cargo = isCargoAppt(a);
+    const isNew = apptHighlight.has(a.id);
     const past = when < now;
     const hoursAway = (when - now) / 3600000;
-    const upcoming = !past && hoursAway <= 24;
+    const upcoming = !cargo && !past && hoursAway <= 24;
+    const whenText = when.toLocaleString('tr-TR', {dateStyle:'medium', timeStyle:'short'});
     return `
-    <div class="appt-item">
+    <div class="appt-item${isNew?' is-new':''}">
       <div class="appt-top">
         <div>
-          <div class="appt-name">${esc(a.customerName)} <span style="color:var(--ink-soft); font-weight:400;">· ${esc(a.phone)}</span> ${a.source==='WEBSITE' ? '<span class="badge vat" style="margin-left:4px;">Web Sitesi</span>' : ''} ${upcoming ? '<span class="badge warranty" style="margin-left:4px;">Yaklaşıyor</span>' : ''}</div>
-          <div class="appt-when">${when.toLocaleString('tr-TR', {dateStyle:'medium', timeStyle:'short'})} ${past?'(geçti)':''}</div>
+          <div class="appt-name">${esc(a.customerName)} <span style="color:var(--ink-soft); font-weight:400;">· ${esc(a.phone)}</span> ${a.source==='WEBSITE' ? '<span class="badge vat" style="margin-left:4px;">Web Sitesi</span>' : ''} ${isNew ? '<span class="badge warranty" style="margin-left:4px;">Yeni</span>' : ''} ${cargo ? '<span class="badge invoice-pending" style="margin-left:4px;">Kargo</span>' : ''} ${upcoming ? '<span class="badge warranty" style="margin-left:4px;">Yaklaşıyor</span>' : ''}</div>
+          <div class="appt-when">${cargo ? `Talep: ${whenText}` : `${whenText} ${past?'(geçti)':''}`}</div>
           ${a.service ? `<div class="appt-service">${esc(a.service)}</div>` : ''}
         </div>
         <button class="ghost" onclick="deleteAppointment('${a.id}')">Sil</button>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+      ${cargo ? '' : `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
         <button class="ghost" onclick="sendAppointmentConfirmationWhatsApp('${a.id}')">WhatsApp ile Onay Gönder</button>
         <button class="ghost" onclick="sendAppointmentReminderWhatsApp('${a.id}')">Hatırlatma Gönder</button>
-      </div>
+      </div>`}
     </div>`;
   }).join('') : `<p class="empty">Henüz randevu yok</p>`;
 }
@@ -6217,7 +6381,8 @@ function switchView(name){
   // ilgili kayıt yeniden seçilmeden anlamlı şekilde geri yüklenemez.
   if(RESTORABLE_VIEWS.has(name)) localStorage.setItem('teknonand_admin_last_view', name);
   if(name==='new-device') setDefaultReceivedTime();
-  if(name==='appointments') setDefaultApptTime();
+  if(name==='appointments'){ setDefaultApptTime(); renderAppointments(); }
+  else apptHighlight.clear();
   if(name==='devices') renderDeviceTable();
   if(name==='label-design') populateLabelDesignForm();
   if(name==='doc-design') populateDocDesignForm();
