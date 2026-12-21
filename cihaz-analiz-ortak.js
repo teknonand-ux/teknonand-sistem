@@ -420,7 +420,7 @@ async function drawInspectionReport(data, d, edevletHam, logosuz = false){
   g.font = F(400, 19); g.fillStyle = '#AEB0BC';
   g.fillText(new Date(data.taramaZamani || Date.now()).toLocaleString('tr-TR'), tx, 106);
   g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = F(700, 24); g.fillText(d.trackingCode || '', W - P, 76);
-  g.font = F(400, 18); g.fillStyle = '#AEB0BC'; g.fillText(d.customer ? d.customer.name : '', W - P, 106);
+  g.font = F(400, 18); g.fillStyle = '#AEB0BC'; g.fillText(d.customer ? (d.customer.fullName || d.customer.name || '') : '', W - P, 106);
   g.textAlign = 'left';
 
   let y = 190;

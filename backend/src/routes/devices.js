@@ -1091,6 +1091,11 @@ router.post('/:id/inspections', async (req, res, next) => {
 // olarak gönderir — panelde Cihaz Kabul ekranında listelenir.
 
 const KAPALI_DURUMLAR = ['DELIVERED', 'RETURNED', 'CANCELLED'];
+const ESLESME_SELECT = {
+  id: true, trackingCode: true, model: true, imeiSerial: true, status: true, receivedAt: true,
+  customer: { select: { fullName: true } },
+  dealer: { select: { name: true } },
+};
 // Kaydın durumuna göre rapor görselinin ekleneceği alan
 function gorselAlani(status) {
   if (status === 'RECEIVED') return 'intakeImages';
@@ -1115,11 +1120,32 @@ router.get('/inspections/match', async (req, res, next) => {
       },
       orderBy: { receivedAt: 'desc' },
       take: 5,
-      select: {
-        id: true, trackingCode: true, model: true, imeiSerial: true, status: true, receivedAt: true,
-        customer: { select: { name: true } },
-        dealer: { select: { name: true } },
-      },
+      select: ESLESME_SELECT,
+    });
+    res.json(list);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/devices/inspections/search?q=.. — IMEI eşleşmeyince personelin kaydı elle
+// bulması için: takip kodu, müşteri adı, telefon veya IMEI ile açık kayıtlar
+router.get('/inspections/search', async (req, res, next) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 64) : '';
+    if (q.length < 2) return res.json([]);
+    const or = [
+      { trackingCode: { contains: q, mode: 'insensitive' } },
+      { customer: { fullName: { contains: q, mode: 'insensitive' } } },
+      { imeiSerial: { contains: q, mode: 'insensitive' } },
+    ];
+    const rakam = q.replace(/\D/g, '');
+    if (rakam.length >= 4) or.push({ customer: { phone: { contains: rakam.slice(-10) } } });
+    const list = await prisma.device.findMany({
+      where: { status: { notIn: KAPALI_DURUMLAR }, OR: or },
+      orderBy: { receivedAt: 'desc' },
+      take: 10,
+      select: ESLESME_SELECT,
     });
     res.json(list);
   } catch (e) {

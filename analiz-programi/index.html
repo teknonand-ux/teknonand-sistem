@@ -231,16 +231,46 @@ function closeInspection(){
 
 function hedefSec(v){ if(insp){ insp.hedef = v; renderInspection(); } }
 
+// IMEI eşleşmeyince kaydı elle bulmak için: takip kodu / müşteri adı / telefon / IMEI
+async function kayitAra(){
+  if(!insp) return;
+  const el = document.getElementById('kayit-ara');
+  const q = (el ? el.value : '').trim();
+  insp.aramaMetni = q;
+  if(q.length < 2){ toast('En az 2 karakter yazın'); return; }
+  const oturum = insp.oturum;
+  insp.araniyor = true; renderInspection();
+  let sonuc = [];
+  try{ sonuc = await apiFetch(`/devices/inspections/search?q=${encodeURIComponent(q)}`) || []; }
+  catch(e){ toast('Arama yapılamadı: ' + e.message); }
+  if(!insp || insp.oturum !== oturum) return;
+  const otomatik = new Set((insp.eslesmeler || []).map(d => d.id));
+  insp.aramaSonuclari = sonuc.filter(d => !otomatik.has(d.id));
+  insp.aramaYapildi = true;
+  insp.araniyor = false;
+  if(insp.aramaSonuclari.length === 1 && !otomatik.size) insp.hedef = insp.aramaSonuclari[0].id;
+  renderInspection();
+  const yeni = document.getElementById('kayit-ara');
+  if(yeni){ yeni.focus(); yeni.setSelectionRange(yeni.value.length, yeni.value.length); }
+}
+
 // Ortak rapor ekranının altı: raporun servis programında nereye düşeceği
 function inspAksiyonlariHtml(edevletBekliyor){
-  const es = insp.eslesmeler || [];
+  const es = insp.eslesmeler || [], ar = insp.aramaSonuclari || [];
   const satir = (id, baslik, alt) => `<label class="hedef ${insp.hedef === id ? 'secili' : ''}">
       <input type="radio" name="hedef" ${insp.hedef === id ? 'checked' : ''} onchange="hedefSec('${esc(id)}')">
       <span><b>${baslik}</b><br><small>${alt}</small></span></label>`;
+  const kayitSatiri = (d, etiket) => satir(d.id, `${etiket}${esc(d.trackingCode)} · ${esc(d.customer ? d.customer.fullName : '-')}${d.dealer ? ' (' + esc(d.dealer.name) + ')' : ''}`,
+    `${esc(d.model)}${d.imeiSerial ? ' · ' + esc(d.imeiSerial) : ' · IMEI girilmemiş'} · ${esc(DURUM_ADLARI[d.status] || d.status)} · ${new Date(d.receivedAt).toLocaleDateString('tr-TR')} — rapor bu kaydın ${GORSEL_ALANI_ADI[d.status] || 'İnceleniyor'} görsellerine eklenir`);
   return `<div class="insp-sec"><h4>Teknik servise gönder</h4>
-      ${es.length ? '' : '<div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:8px;">Bu IMEI / seri numarasıyla açık servis kaydı bulunamadı.</div>'}
-      ${es.map(d => satir(d.id, `${esc(d.trackingCode)} · ${esc(d.customer ? d.customer.name : '-')}${d.dealer ? ' (' + esc(d.dealer.name) + ')' : ''}`,
-        `${esc(d.model)} · ${esc(DURUM_ADLARI[d.status] || d.status)} · ${new Date(d.receivedAt).toLocaleDateString('tr-TR')} — rapor bu kaydın ${GORSEL_ALANI_ADI[d.status] || 'İnceleniyor'} görsellerine eklenir`)).join('')}
+      ${es.length ? '' : '<div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:8px;">Bu IMEI / seri numarasıyla açık servis kaydı bulunamadı. Kayıt varsa aşağıdan arayın.</div>'}
+      ${es.map(d => kayitSatiri(d, '')).join('')}
+      ${ar.map(d => kayitSatiri(d, '🔎 ')).join('')}
+      ${insp.aramaYapildi && !ar.length && !insp.araniyor ? '<div style="font-size:12.5px; color:var(--ink-soft); margin:0 0 8px;">Aramayla açık kayıt bulunamadı.</div>' : ''}
+      <div style="display:flex; gap:8px; margin:4px 0 10px;">
+        <input id="kayit-ara" value="${esc(insp.aramaMetni || '')}" placeholder="Kayıt ara: takip kodu, müşteri adı, telefon veya IMEI" onkeydown="if(event.key==='Enter') kayitAra()">
+        <button type="button" class="ghost" style="white-space:nowrap;" onclick="kayitAra()" ${insp.araniyor ? 'disabled' : ''}>${insp.araniyor ? '⏳' : '🔎 Ara'}</button>
+      </div>
       ${satir('BEKLEYEN', 'Yeni cihaz — Cihaz Kabul\'e gönder', 'Servis programında Cihaz Kabul ekranında "gelen raporlar" listesine düşer; kayıt açılırken forma eklenir')}
     </div>
     <div class="insp-actions">
@@ -254,7 +284,13 @@ async function saveInspection(){
   if(!insp || !insp.rapor) return;
   const btn = document.getElementById('insp-save-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Gönderiliyor…'; }
-  const hedef = insp.hedef !== 'BEKLEYEN' ? (insp.eslesmeler || []).find(d => d.id === insp.hedef) : null;
+  const hedef = insp.hedef !== 'BEKLEYEN' ? [...(insp.eslesmeler || []), ...(insp.aramaSonuclari || [])].find(d => d.id === insp.hedef) : null;
+  // Elle seçilen kayıttaki IMEI bu cihazla uyuşmuyorsa yanlış kayda gitmesin
+  if(hedef && hedef.imeiSerial && imeiUyumsuzMu(hedef.imeiSerial, insp.rapor.cihaz || {})
+     && !confirm(`${hedef.trackingCode} kaydındaki IMEI/seri no (${hedef.imeiSerial}) bu cihazla eşleşmiyor.\nYine de rapor bu kayda gönderilsin mi?`)){
+    if(btn){ btn.disabled = false; btn.textContent = '📤 Teknik Servise Gönder'; }
+    return;
+  }
   try{
     const data = inspKayitVerisi();
     data.asama = !hedef || hedef.status === 'RECEIVED' ? 'RECEIVED' : 'DIAGNOSING';
