@@ -48,6 +48,7 @@ model Employee {
   cashboxResets   CashboxReset[]
   profitResets    ProfitReset[]
   supplierResets  SupplierReset[]
+  deviceInspections DeviceInspection[]
 
   @@map("employees")
 }
@@ -189,6 +190,7 @@ model Device {
   whatsappChatMessages WhatsappChatMessage[]
   dealerTransactions DealerTransaction[]
   diagnosisItems DiagnosisItem[]
+  inspections    DeviceInspection[]
 
   @@index([status])
   @@index([customerId])
@@ -207,6 +209,30 @@ model DeviceStatusHistory {
   changedAt      DateTime     @default(now())
 
   @@map("device_status_history")
+}
+
+// USB ile bağlanan iPhone'un masaüstü uygulamasıyla (cihaz-tarayici/tara.py) okunan
+// inceleme raporu: pil sağlığı, IMEI'ler, parça seri numaraları, cihazın kendi parça
+// doğrulama sonuçları, personelin girdiği ekran durumu ve e-Devlet IMEI sorgu sonucu.
+// serialNumber/imei1 ayrı kolonlarda tutulur ki aynı cihaz tekrar geldiğinde önceki
+// raporla karşılaştırma (parça değişmiş mi) hızlı bulunabilsin.
+model DeviceInspection {
+  id           String   @id @default(uuid())
+  deviceId     String
+  device       Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  stage        DeviceStatus // raporun alındığı aşama (şimdilik DIAGNOSING)
+  serialNumber String?
+  imei1        String?
+  imei2        String?
+  data         Json     // tara.py çıktısı + personel girdileri (ekran durumu, e-Devlet sonucu)
+  createdByEmployeeId String?
+  createdByEmployee   Employee? @relation(fields: [createdByEmployeeId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([deviceId])
+  @@index([serialNumber])
+  @@index([imei1])
+  @@map("device_inspections")
 }
 
 // Bir cihazda birden fazla ariza olabilir -- her biri ayri satir, ayri fiyat ve

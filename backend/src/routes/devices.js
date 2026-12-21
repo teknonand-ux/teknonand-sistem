@@ -974,4 +974,79 @@ router.delete('/:id', requireAdmin, async (req, res, next) => {
   }
 });
 
+// --- iPhone USB inceleme raporları (masaüstü uygulaması / cihaz-tarayici/tara.py) ---
+
+const inspectionSchema = z.object({
+  stage: z.enum(['RECEIVED', 'DIAGNOSING', 'TESTING', 'READY', 'DELIVERED']).default('DIAGNOSING'),
+  // tara.py çıktısı + personel girdileri. Yapısı tarayıcı sürümüyle değişebileceği için
+  // burada yalnızca karşılaştırma için gereken alanları doğruluyoruz.
+  data: z.object({
+    cihaz: z.object({
+      seriNo: z.string().max(64).nullable().optional(),
+      imei1: z.string().max(32).nullable().optional(),
+      imei2: z.string().max(32).nullable().optional(),
+    }).passthrough(),
+  }).passthrough(),
+});
+
+// GET /api/devices/:id/inspections — bu cihaza ait raporlar (en yeni önce)
+router.get('/:id/inspections', async (req, res, next) => {
+  try {
+    const list = await prisma.deviceInspection.findMany({
+      where: { deviceId: req.params.id },
+      orderBy: { createdAt: 'desc' },
+      include: { createdByEmployee: { select: { id: true, name: true } } },
+    });
+    res.json(list);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/devices/:id/inspections/previous?serial=..&imei=.. — aynı seri no / IMEI ile
+// daha önce alınmış en son rapor (bu cihaz kaydı dahil — ör. teslim alırken alınmış rapor).
+// Panel, yeni taramayı kaydetmeden önce parça seri numaralarını bununla karşılaştırır.
+router.get('/:id/inspections/previous', async (req, res, next) => {
+  try {
+    const serial = typeof req.query.serial === 'string' ? req.query.serial.trim() : '';
+    const imei = typeof req.query.imei === 'string' ? req.query.imei.trim() : '';
+    const or = [];
+    if (serial) or.push({ serialNumber: serial });
+    if (imei) or.push({ imei1: imei }, { imei2: imei });
+    if (!or.length) return res.json(null);
+    const prev = await prisma.deviceInspection.findFirst({
+      where: { OR: or },
+      orderBy: { createdAt: 'desc' },
+      include: { device: { select: { id: true, trackingCode: true, receivedAt: true } } },
+    });
+    res.json(prev);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// POST /api/devices/:id/inspections — taramayı kaydeder
+router.post('/:id/inspections', async (req, res, next) => {
+  try {
+    const { stage, data } = inspectionSchema.parse(req.body);
+    if (JSON.stringify(data).length > 300_000) return res.status(413).json({ error: 'Rapor verisi çok büyük' });
+    const device = await prisma.device.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!device) return res.status(404).json({ error: 'Cihaz bulunamadı' });
+    const inspection = await prisma.deviceInspection.create({
+      data: {
+        deviceId: device.id,
+        stage,
+        serialNumber: data.cihaz.seriNo || null,
+        imei1: data.cihaz.imei1 || null,
+        imei2: data.cihaz.imei2 || null,
+        data,
+        createdByEmployeeId: req.user.sub,
+      },
+    });
+    res.status(201).json(inspection);
+  } catch (e) {
+    next(e);
+  }
+});
+
 module.exports = router;

@@ -267,6 +267,36 @@
   .qr-scan-modal.show{display:flex;}
   .qr-scan-modal video{width:100%; max-width:420px; border-radius:12px; background:#000;}
   .qr-scan-status{color:#fff; font-size:13.5px; text-align:center;}
+  /* iPhone USB inceleme raporu (yalnızca masaüstü uygulamasında) */
+  .insp-cta{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:4px 0 12px; padding:12px; border:1px dashed var(--accent); border-radius:10px; background:rgba(47,94,255,.04);}
+  .insp-cta span{font-size:12px; color:var(--ink-soft); flex:1; min-width:180px;}
+  .insp-modal{display:none; position:fixed; inset:0; background:rgba(23,24,28,.55); z-index:220; align-items:flex-start; justify-content:center; padding:24px 16px; overflow-y:auto;}
+  .insp-modal.show{display:flex;}
+  .insp-box{background:var(--card); border-radius:14px; width:min(760px,100%); padding:20px; box-shadow:0 20px 60px rgba(0,0,0,.25);}
+  .insp-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; gap:12px;}
+  .insp-head b{font-family:'Space Grotesk',sans-serif; font-size:17px;}
+  .insp-sec{border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px;}
+  .insp-sec h4{margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft);}
+  .insp-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:6px 18px; font-size:13px;}
+  .insp-grid div > span:first-child{color:var(--ink-soft); font-size:11.5px; display:block;}
+  .insp-row select{width:auto; min-width:170px; margin:0;}
+  .insp-row{display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--line); font-size:13px; flex-wrap:wrap;}
+  .insp-row:first-of-type{border-top:none;}
+  .insp-row .lbl{width:130px; font-weight:600;}
+  .insp-row .sub{color:var(--ink-soft); font-size:12px; flex:1; min-width:160px;}
+  .chip{display:inline-block; padding:3px 9px; border-radius:20px; font-size:11.5px; font-weight:600; white-space:nowrap;}
+  .chip.ok{background:#E3F4EC; color:#1F7A52;} .chip.bad{background:#F9E4DF; color:#A3361F;} .chip.warn{background:#FBF0DD; color:#9A6416;} .chip.info{background:#EEEDE7; color:var(--ink-soft);}
+  .insp-batt{display:flex; align-items:center; gap:16px;}
+  .insp-batt .pct{font-family:'Space Grotesk',sans-serif; font-size:38px; font-weight:700; line-height:1;}
+  .insp-bar{height:8px; border-radius:6px; background:#EEEDE7; overflow:hidden; margin-top:6px;}
+  .insp-bar i{display:block; height:100%;}
+  .insp-alert{background:#F9E4DF; color:#7E2A18; border-radius:10px; padding:10px 14px; font-size:13px; margin-bottom:12px;}
+  .insp-alert ul{margin:4px 0 0; padding-left:18px;}
+  .insp-actions{display:flex; justify-content:flex-end; gap:10px; margin-top:6px; flex-wrap:wrap;}
+  .insp-shot{width:120px; border-radius:6px; border:1px solid var(--line); cursor:pointer;}
+  .insp-serials{font-size:12px; font-family:ui-monospace,Consolas,monospace; word-break:break-all;}
+  .insp-serials div{padding:3px 0; border-top:1px dashed var(--line);}
+  .insp-wait{padding:30px 10px; text-align:center; color:var(--ink-soft); font-size:14px;}
   .admin-only{}
   body.restricted-user .admin-only{display:none !important;}
   .user-select{margin-top:14px; padding-top:14px; border-top:1px solid #333;}
@@ -1225,6 +1255,12 @@
 </div>
 <div id="printForm" class="form-preview"></div>
 <div class="lightbox" id="lightbox" onclick="closeLightbox()"><img src=""></div>
+<div class="insp-modal" id="inspModal">
+  <div class="insp-box">
+    <div class="insp-head"><b>📱 Cihaz İnceleme Raporu</b><button type="button" class="ghost" onclick="closeInspection()">Kapat</button></div>
+    <div id="inspBody"></div>
+  </div>
+</div>
 <div class="qr-scan-modal" id="qrScanModal">
   <video id="qrScanVideo" autoplay playsinline muted></video>
   <canvas id="qrScanCanvas" style="display:none;"></canvas>
@@ -2844,6 +2880,10 @@ function renderDeviceDetail(){
         <div class="field"><label>Tarih / Saat</label><input id="st-datetime" type="datetime-local"></div>
       </div>
       <div id="st-diagnosing-fields" style="display:none;">
+        ${hasAgent() ? `<div class="insp-cta">
+          <button type="button" class="primary" style="margin-top:0;" onclick="startInspectionScan()">📱 Cihazı Tara (USB)</button>
+          <span>iPhone'u bilgisayara takın, kilidi açık olsun. Pil, parça, IMEI ve e-Devlet sonucu rapor görseli olarak aşağıya eklenir.</span>
+        </div>` : ''}
         <div class="field">
           <label>Görsel Ekle (opsiyonel, en fazla 4)</label>
           <input type="file" id="st-diagnosing-images-input" accept="image/*" multiple onchange="handleImageSelect(event,'diagnosing','st-diagnosing-images-preview')">
@@ -3764,6 +3804,449 @@ function renderImageThumbs(arr, previewElId, key){
   box.innerHTML = arr.map((src,i)=>`
     <div class="img-thumb"><img src="${esc(src)}"><button onclick="removeTempImage('${key}',${i},'${previewElId}')">×</button></div>
   `).join('');
+}
+
+// ===== iPhone USB inceleme raporu =====
+// Yalnızca Teknonand Servis masaüstü uygulamasında (masaustu/) çalışır: uygulama
+// window.teknonandAgent köprüsünü verir — tara() USB ile bağlı iPhone'u
+// cihaz-tarayici/tara.py ile okur, edevletImei() e-Devlet IMEI sorgusunu yapar.
+// Tarama backend'e (device_inspections) kaydedilir, rapor görseli "İnceleniyor"
+// görsellerine eklenir (durum kaydedilince cihaza işlenir).
+const IPHONE_ADLARI = {
+  'iPhone10,1':'iPhone 8','iPhone10,4':'iPhone 8','iPhone10,2':'iPhone 8 Plus','iPhone10,5':'iPhone 8 Plus','iPhone10,3':'iPhone X','iPhone10,6':'iPhone X',
+  'iPhone11,2':'iPhone XS','iPhone11,4':'iPhone XS Max','iPhone11,6':'iPhone XS Max','iPhone11,8':'iPhone XR',
+  'iPhone12,1':'iPhone 11','iPhone12,3':'iPhone 11 Pro','iPhone12,5':'iPhone 11 Pro Max','iPhone12,8':'iPhone SE (2. nesil)',
+  'iPhone13,1':'iPhone 12 mini','iPhone13,2':'iPhone 12','iPhone13,3':'iPhone 12 Pro','iPhone13,4':'iPhone 12 Pro Max',
+  'iPhone14,4':'iPhone 13 mini','iPhone14,5':'iPhone 13','iPhone14,2':'iPhone 13 Pro','iPhone14,3':'iPhone 13 Pro Max','iPhone14,6':'iPhone SE (3. nesil)',
+  'iPhone14,7':'iPhone 14','iPhone14,8':'iPhone 14 Plus','iPhone15,2':'iPhone 14 Pro','iPhone15,3':'iPhone 14 Pro Max',
+  'iPhone15,4':'iPhone 15','iPhone15,5':'iPhone 15 Plus','iPhone16,1':'iPhone 15 Pro','iPhone16,2':'iPhone 15 Pro Max',
+  'iPhone17,3':'iPhone 16','iPhone17,4':'iPhone 16 Plus','iPhone17,1':'iPhone 16 Pro','iPhone17,2':'iPhone 16 Pro Max','iPhone17,5':'iPhone 16e',
+  'iPhone18,3':'iPhone 17','iPhone18,4':'iPhone Air','iPhone18,1':'iPhone 17 Pro','iPhone18,2':'iPhone 17 Pro Max',
+};
+const EDEVLET_ETIKET = { KAYITLI:['Kayıtlı','ok'], KAYITSIZ:['Kayıtsız','bad'], KAYIP_CALINTI:['Kayıp / Çalıntı','bad'], BILINMIYOR:['Belirlenemedi','warn'] };
+const EKRAN_ETIKET = { KONTROL_EDILMEDI:['Kontrol edilmedi','warn'], ORIJINAL:['Orijinal','ok'], BILINMEYEN_PARCA:['Bilinmeyen parça','bad'] };
+const KONTROL_ETIKET = { GECTI:['Orijinal','ok'], SORUNLU:['Sorunlu','bad'], BILINMIYOR:['Belirlenemedi','warn'] };
+let insp = null;
+
+function hasAgent(){ return !!(window.teknonandAgent && typeof window.teknonandAgent.tara === 'function'); }
+function iphoneAdi(c){ return IPHONE_ADLARI[c.urunTipi] || c.urunTipi || 'iPhone'; }
+function depolamaMetni(bytes){
+  if(!bytes) return null;
+  const gb = bytes / 1e9;
+  const std = [16,32,64,128,256,512,1024,2048].find(x => gb <= x * 1.02) || Math.round(gb);
+  return std >= 1024 ? `${std/1024} TB` : `${std} GB`;
+}
+function pilRengi(p){ return p == null ? '#5A5C66' : p >= 85 ? '#2E9E6D' : p >= 80 ? '#E8A33D' : '#C1442A'; }
+function chipHtml([txt, cls]){ return `<span class="chip ${cls}">${esc(txt)}</span>`; }
+
+function parcaKarsilastir(eski, yeni){
+  if(!eski || !yeni) return null;
+  return Object.keys(yeni).filter(k => k in eski && String(eski[k]) !== String(yeni[k]))
+    .map(k => ({ parca:k, eski:String(eski[k]), yeni:String(yeni[k]) }));
+}
+
+// Kayıttaki IMEI/seri no, cihazdan okunanlarla eşleşmiyorsa uyarı (yanlış cihaz / yanlış kayıt)
+function imeiUyumsuzMu(kayit, c){
+  const k = String(kayit || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if(k.length < 8) return false;
+  const adaylar = [c.imei1, c.imei2, c.seriNo, c.meid].filter(Boolean).map(x => String(x).toUpperCase());
+  return !adaylar.some(a => a === k || a.startsWith(k) || k.startsWith(a));
+}
+
+function inspUyarilar(){
+  if(!insp || !insp.rapor) return [];
+  const r = insp.rapor, out = [];
+  if(r.findMy && r.findMy.acik) out.push('Find My (iCloud) AÇIK — onarım öncesi müşteriden kapatması istenmeli');
+  Object.values(r.kontroller || {}).forEach(k => { if(k.durum === 'SORUNLU') out.push(`${k.ad}: ${k.aciklama}`); });
+  if(insp.ekran === 'BILINMEYEN_PARCA') out.push('Ekran: bilinmeyen parça (orijinal değil / değişmiş)');
+  if(r.pil && r.pil.saglikYuzde != null && r.pil.saglikYuzde < 80) out.push(`Pil sağlığı düşük: %${r.pil.saglikYuzde}`);
+  if(insp.degisen && insp.degisen.length) out.push(`Önceki taramaya göre değişen parça: ${insp.degisen.map(x=>x.parca).join(', ')}`);
+  if(insp.imeiUyumsuz) out.push('Kayıttaki IMEI/seri no bu cihazla eşleşmiyor — doğru cihaz mı?');
+  ['imei1','imei2'].forEach(k => {
+    const e = insp.edevlet[k];
+    const durum = e && (e.durumManuel || e.durum);
+    if(durum === 'KAYITSIZ' || durum === 'KAYIP_CALINTI') out.push(`${k === 'imei1' ? 'IMEI 1' : 'IMEI 2'} e-Devlet: ${EDEVLET_ETIKET[durum][0]}`);
+  });
+  if(r.cihaz && r.cihaz.aktivasyon && r.cihaz.aktivasyon !== 'Activated') out.push(`Aktivasyon durumu: ${r.cihaz.aktivasyon}`);
+  return out;
+}
+
+async function startInspectionScan(){
+  if(!hasAgent()){ toast('Bu özellik yalnızca Teknonand Servis masaüstü uygulamasında çalışır'); return; }
+  const d = devices.find(x=>x.id===currentDeviceId);
+  if(!d) return;
+  if(tempImages.diagnosing.length >= 4){ toast('En fazla 4 görsel var — rapor için önce birini kaldırın'); return; }
+  const deviceId = d.id;
+  insp = { deviceId, durum:'taraniyor', edevlet:{}, ekran:'KONTROL_EDILMEDI', parcaNotu:'' };
+  document.getElementById('inspModal').classList.add('show');
+  renderInspection();
+  let r;
+  try{ r = await window.teknonandAgent.tara(); }catch(e){ r = { ok:false, hata:e.message }; }
+  if(!insp || insp.deviceId !== deviceId) return;
+  if(!r || !r.ok){ insp.durum = 'hata'; insp.hata = (r && r.hata) || 'Tarama başarısız'; renderInspection(); return; }
+  insp.rapor = r.rapor;
+  const c = r.rapor.cihaz || {};
+  try{
+    insp.onceki = await apiFetch(`/devices/${deviceId}/inspections/previous?serial=${encodeURIComponent(c.seriNo||'')}&imei=${encodeURIComponent(c.imei1||'')}`);
+  }catch(e){ insp.onceki = null; }
+  if(!insp || insp.deviceId !== deviceId) return;
+  insp.degisen = parcaKarsilastir(insp.onceki && insp.onceki.data && insp.onceki.data.parcalar, r.rapor.parcalar);
+  insp.imeiUyumsuz = imeiUyumsuzMu(d.imeiSerial, c);
+  insp.durum = 'hazir';
+  renderInspection();
+}
+
+async function inspEdevletSorgula(){
+  if(!insp || !insp.rapor) return;
+  const c = insp.rapor.cihaz || {};
+  const deviceId = insp.deviceId;
+  for(const k of ['imei1','imei2']){
+    if(!c[k]) continue;
+    insp.edevlet[k] = { yukleniyor:true };
+    renderInspection();
+    let r;
+    try{ r = await window.teknonandAgent.edevletImei(c[k]); }catch(e){ r = { ok:false, hata:e.message }; }
+    if(!insp || insp.deviceId !== deviceId) return;
+    insp.edevlet[k] = r || { ok:false, hata:'Yanıt yok' };
+    renderInspection();
+  }
+}
+
+function inspSetEkran(v){ if(insp){ insp.ekran = v; renderInspection(); } }
+function inspSetEdevletManuel(k, v){ if(insp && insp.edevlet[k]){ insp.edevlet[k].durumManuel = v; renderInspection(); } }
+
+function closeInspection(){
+  insp = null;
+  document.getElementById('inspModal').classList.remove('show');
+}
+
+function renderInspection(){
+  const box = document.getElementById('inspBody');
+  if(!box || !insp) return;
+  if(insp.durum === 'taraniyor'){
+    box.innerHTML = `<div class="insp-wait">⏳ Cihaz taranıyor… (10-30 sn)<br><small>Telefonun kilidi açık olsun; "Bu Bilgisayara Güven" sorarsa Güven'e basın.</small></div>`;
+    return;
+  }
+  if(insp.durum === 'hata'){
+    box.innerHTML = `<div class="insp-alert">${esc(insp.hata)}</div>
+      <div class="insp-actions"><button type="button" class="ghost" onclick="closeInspection()">Vazgeç</button><button type="button" class="primary" style="margin-top:0;" onclick="startInspectionScan()">Tekrar Tara</button></div>`;
+    return;
+  }
+  const r = insp.rapor, c = r.cihaz || {}, p = r.pil || {}, k = r.kontroller || {};
+  const uyarilar = inspUyarilar();
+  const fm = r.findMy && r.findMy.acik;
+  const edRow = (key, label) => {
+    if(!c[key]) return '';
+    const e = insp.edevlet[key];
+    let right = `<span class="chip info">Sorgulanmadı</span>`;
+    if(e && e.yukleniyor) right = `<span class="chip info">⏳ Sorgulanıyor…</span>`;
+    else if(e && !e.ok) right = `<span class="chip warn">Hata</span><span class="sub">${esc(e.hata||'')}</span>`;
+    else if(e && e.ok){
+      const durum = e.durumManuel || e.durum;
+      right = `${chipHtml(EDEVLET_ETIKET[durum] || EDEVLET_ETIKET.BILINMIYOR)}
+        <span class="sub">${esc(e.durumMetni || '')}${e.kaynak ? ' · '+esc(e.kaynak) : ''}</span>
+        ${e.ekranGoruntusu ? `<img class="insp-shot" src="${esc(e.ekranGoruntusu)}" onclick="openLightbox(this.src)" title="Büyüt">` : ''}
+        <select onchange="inspSetEdevletManuel('${key}', this.value)" title="Otomatik okuma yanlışsa düzeltin">
+          ${Object.keys(EDEVLET_ETIKET).map(s=>`<option value="${s}" ${s===durum?'selected':''}>${EDEVLET_ETIKET[s][0]}</option>`).join('')}
+        </select>`;
+    }
+    return `<div class="insp-row"><span class="lbl">${label}<br><small style="font-weight:400; color:var(--ink-soft);">${esc(c[key])}</small></span>${right}</div>`;
+  };
+  const edevletBekliyor = ['imei1','imei2'].some(x => insp.edevlet[x] && insp.edevlet[x].yukleniyor);
+  let karsilastirma = '';
+  if(insp.onceki){
+    const o = insp.onceki;
+    const nerede = o.device ? `${esc(o.device.trackingCode)} · ${new Date(o.createdAt).toLocaleDateString('tr-TR')}` : new Date(o.createdAt).toLocaleDateString('tr-TR');
+    karsilastirma = `<div class="insp-row"><span class="lbl">Önceki tarama</span>${
+      insp.degisen && insp.degisen.length
+        ? `<span class="chip bad">${insp.degisen.length} parça değişmiş</span><span class="sub">${insp.degisen.map(x=>esc(x.parca)).join(', ')} — ${nerede}</span>`
+        : `<span class="chip ok">Parçalar aynı</span><span class="sub">${nerede}</span>`}</div>`;
+  }
+  box.innerHTML = `
+    ${uyarilar.length ? `<div class="insp-alert"><b>⚠️ Dikkat</b><ul>${uyarilar.map(u=>`<li>${esc(u)}</li>`).join('')}</ul></div>` : ''}
+    <div class="insp-sec"><h4>Cihaz</h4>
+      <div style="font-weight:700; font-size:16px; margin-bottom:8px;">${esc(iphoneAdi(c))}${depolamaMetni(c.toplamDiskByte) ? ' · '+depolamaMetni(c.toplamDiskByte) : ''} · iOS ${esc(c.iosSurumu||'-')}</div>
+      <div class="insp-grid">
+        <div><span>Seri No</span>${esc(c.seriNo||'-')}</div>
+        <div><span>Model No</span>${esc([c.modelNo, c.bolge].filter(Boolean).join(' ')||'-')}</div>
+        <div><span>Aktivasyon</span>${esc(c.aktivasyon||'-')}</div>
+        <div><span>Find My (iCloud)</span>${fm ? '<span class="chip bad">AÇIK</span>' : (r.findMy ? '<span class="chip ok">Kapalı</span>' : '<span class="chip info">Okunamadı</span>')}</div>
+      </div>
+    </div>
+    <div class="insp-sec"><h4>Pil</h4>
+      <div class="insp-batt">
+        <div class="pct" style="color:${pilRengi(p.saglikYuzde)}">${p.saglikYuzde != null ? '%'+p.saglikYuzde : '-'}</div>
+        <div style="flex:1; font-size:13px;">
+          ${p.dongu != null ? `${p.dongu} döngü` : ''}${p.mevcutKapasite ? ` · ${p.mevcutKapasite} / ${p.tasarimKapasite} mAh` : ''}
+          <div class="insp-bar"><i style="width:${Math.min(100, p.saglikYuzde||0)}%; background:${pilRengi(p.saglikYuzde)}"></i></div>
+        </div>
+      </div>
+    </div>
+    <div class="insp-sec"><h4>Parça Kontrolleri</h4>
+      <div class="insp-row"><span class="lbl">Face ID</span>${k.faceId ? chipHtml(KONTROL_ETIKET[k.faceId.durum]||KONTROL_ETIKET.BILINMIYOR)+`<span class="sub">${esc(k.faceId.aciklama)}</span>` : '<span class="chip info">Okunamadı</span>'}</div>
+      <div class="insp-row"><span class="lbl">Pil</span>${k.pil ? chipHtml(KONTROL_ETIKET[k.pil.durum]||KONTROL_ETIKET.BILINMIYOR)+`<span class="sub">${esc(k.pil.aciklama)}</span>` : '<span class="chip info">Okunamadı</span>'}</div>
+      <div class="insp-row"><span class="lbl">Ekran</span>
+        <select onchange="inspSetEkran(this.value)">${Object.keys(EKRAN_ETIKET).map(s=>`<option value="${s}" ${s===insp.ekran?'selected':''}>${EKRAN_ETIKET[s][0]}</option>`).join('')}</select>
+        <span class="sub">Telefonda Ayarlar › Genel › Hakkında › <b>Parça ve Servis Geçmişi</b>'ne bakın (cihaz bu bilgiyi kabloyla vermiyor)</span>
+      </div>
+      ${karsilastirma}
+      <div class="field" style="margin:8px 0 0;"><label>Parça ve Servis Geçmişi notu (opsiyonel)</label>
+        <input id="insp-parca-notu" value="${esc(insp.parcaNotu)}" oninput="insp.parcaNotu=this.value" placeholder="örn. Kamera: bilinmeyen parça">
+      </div>
+    </div>
+    <div class="insp-sec"><h4>IMEI ve e-Devlet Kaydı</h4>
+      ${edRow('imei1','IMEI 1')}${edRow('imei2','IMEI 2')}
+      <div style="margin-top:8px;"><button type="button" class="ghost" onclick="inspEdevletSorgula()" ${edevletBekliyor?'disabled':''}>🔎 e-Devlet'te Sorgula</button>
+      <span style="font-size:11.5px; color:var(--ink-soft); margin-left:8px;">Ayrı pencerede açılır; sorgu bitince kendiliğinden kapanır.</span></div>
+    </div>
+    <details class="insp-sec"><summary style="cursor:pointer; font-size:12px; color:var(--ink-soft);">PARÇA SERİ NUMARALARI</summary>
+      <div class="insp-serials" style="margin-top:8px;">${Object.entries(r.parcalar||{}).map(([a,v])=>`<div><b>${esc(a)}:</b> ${esc(v)}</div>`).join('')}</div>
+    </details>
+    <div class="insp-actions">
+      <button type="button" class="ghost" onclick="startInspectionScan()">Yeniden Tara</button>
+      <button type="button" class="primary" style="margin-top:0;" id="insp-save-btn" onclick="saveInspection()" ${edevletBekliyor?'disabled':''}>Raporu Kaydet ve Görsele Ekle</button>
+    </div>`;
+}
+
+function inspKayitVerisi(){
+  const r = insp.rapor;
+  const edevlet = {};
+  ['imei1','imei2'].forEach(k => {
+    const e = insp.edevlet[k];
+    if(e && e.ok) edevlet[k] = { imei:e.imei, durum:e.durumManuel || e.durum, otomatikDurum:e.durum, durumMetni:e.durumMetni, kaynak:e.kaynak, markaModel:e.markaModel, sorguZamani:e.sorguZamani };
+  });
+  return {
+    ...r,
+    personel: { ekran: insp.ekran, parcaNotu: (insp.parcaNotu||'').trim() || null, inceleyen: currentUserName },
+    edevlet,
+    karsilastirma: insp.onceki ? { oncekiId: insp.onceki.id, oncekiTarih: insp.onceki.createdAt, oncekiTakipKodu: insp.onceki.device && insp.onceki.device.trackingCode, degisen: insp.degisen || [] } : null,
+    uyarilar: inspUyarilar(),
+  };
+}
+
+async function saveInspection(){
+  if(!insp || !insp.rapor) return;
+  const d = devices.find(x=>x.id===insp.deviceId);
+  if(!d) return;
+  if(tempImages.diagnosing.length >= 4){ toast('En fazla 4 görsel var — rapor için önce birini kaldırın'); return; }
+  const btn = document.getElementById('insp-save-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Kaydediliyor…'; }
+  try{
+    const data = inspKayitVerisi();
+    await apiFetch(`/devices/${d.id}/inspections`, { method:'POST', body: JSON.stringify({ stage:'DIAGNOSING', data }) });
+    const img = await drawInspectionReport(data, d, insp.edevlet);
+    tempImages.diagnosing.push(img);
+    renderImageThumbs(tempImages.diagnosing, 'st-diagnosing-images-preview', 'diagnosing');
+    const c = data.cihaz || {};
+    if(!d.imeiSerial && c.imei1){
+      try{
+        await apiFetch(`/devices/${d.id}/details`, { method:'PATCH', body: JSON.stringify({ imeiSerial: c.imei1 }) });
+        d.imeiSerial = c.imei1;
+      }catch(e){ /* IMEI otomatik doldurulamadı — rapor yine de eklendi */ }
+    }
+    closeInspection();
+    toast('Rapor eklendi — durumu kaydetmeyi unutmayın');
+  }catch(e){
+    toast('Rapor kaydedilemedi: ' + e.message);
+    if(btn){ btn.disabled = false; btn.textContent = 'Raporu Kaydet ve Görsele Ekle'; }
+  }
+}
+
+function loadImageEl(src){
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+// Rapor görseli: 1080 px genişlikte JPEG (API istek sınırı 2 MB — durum kaydında
+// diğer görsellerle birlikte gönderildiği için ~400 KB altında tutuyoruz).
+async function drawInspectionReport(data, d, edevletHam, logosuz = false){
+  const W = 1080, P = 48;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = 5000;
+  const g = cv.getContext('2d');
+  const F = (w, s) => `${w} ${s}px "Segoe UI", Inter, Arial, sans-serif`;
+  const C = { ink:'#17181C', soft:'#5A5C66', line:'#DEDCD4', paper:'#F6F5F1', ok:['#E3F4EC','#1F7A52'], bad:['#F9E4DF','#A3361F'], warn:['#FBF0DD','#9A6416'], info:['#EEEDE7','#5A5C66'] };
+  const c = data.cihaz || {}, p = data.pil || {}, k = data.kontroller || {};
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height);
+
+  const wrap = (text, x, y, maxW, lh) => {
+    const words = String(text||'').split(/\s+/); let line = '';
+    for(const w of words){
+      const t = line ? line + ' ' + w : w;
+      if(g.measureText(t).width > maxW && line){ g.fillText(line, x, y); y += lh; line = w; }
+      else line = t;
+    }
+    if(line){ g.fillText(line, x, y); y += lh; }
+    return y;
+  };
+  const chip = (txt, kind, x, y) => {
+    g.font = F(600, 19);
+    const w = g.measureText(txt).width + 28;
+    const [bg, fg] = C[kind] || C.info;
+    g.fillStyle = bg; g.beginPath(); g.roundRect(x, y - 24, w, 34, 17); g.fill();
+    g.fillStyle = fg; g.fillText(txt, x + 14, y);
+    return w;
+  };
+  const section = (title, y) => {
+    g.fillStyle = C.soft; g.font = F(700, 17);
+    g.fillText(title.toLocaleUpperCase('tr-TR'), P, y);
+    g.fillStyle = C.line; g.fillRect(P, y + 12, W - 2*P, 2);
+    return y + 48;
+  };
+
+  // Başlık
+  g.fillStyle = C.ink; g.fillRect(0, 0, W, 132);
+  const logo = logosuz ? null : await loadImageEl(companyLogo || 'logo.png');
+  let tx = P;
+  if(logo){ const h = 64, w = Math.min(160, logo.width * h / logo.height); g.drawImage(logo, P, 34, w, h); tx = P + w + 20; }
+  g.fillStyle = '#fff'; g.font = F(700, 34); g.fillText('Cihaz İnceleme Raporu', tx, 76);
+  g.font = F(400, 19); g.fillStyle = '#AEB0BC';
+  g.fillText(new Date(data.taramaZamani || Date.now()).toLocaleString('tr-TR'), tx, 106);
+  g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = F(700, 24); g.fillText(d.trackingCode || '', W - P, 76);
+  g.font = F(400, 18); g.fillStyle = '#AEB0BC'; g.fillText(d.customer ? d.customer.name : '', W - P, 106);
+  g.textAlign = 'left';
+
+  let y = 190;
+  g.fillStyle = C.ink; g.font = F(700, 36);
+  g.fillText(`${iphoneAdi(c)}${depolamaMetni(c.toplamDiskByte) ? ' · ' + depolamaMetni(c.toplamDiskByte) : ''}`, P, y);
+  g.font = F(400, 21); g.fillStyle = C.soft;
+  g.fillText(`iOS ${c.iosSurumu || '-'} · ${[c.modelNo, c.bolge].filter(Boolean).join(' ')}`, P, y + 34);
+  y += 84;
+
+  // Uyarılar
+  const uy = data.uyarilar || [];
+  if(uy.length){
+    g.font = F(400, 20);
+    const maxW = W - 2*P - 44, satirlar = [];
+    uy.forEach(u => {
+      let line = '• ';
+      String(u).split(/\s+/).forEach(w => {
+        const t = line.trim() === '•' ? line + w : line + ' ' + w;
+        if(g.measureText(t).width > maxW && line.trim() !== '•'){ satirlar.push(line); line = '   ' + w; }
+        else line = t;
+      });
+      satirlar.push(line);
+    });
+    const h = 56 + satirlar.length * 30;
+    g.fillStyle = '#F9E4DF'; g.beginPath(); g.roundRect(P, y, W - 2*P, h, 14); g.fill();
+    g.fillStyle = '#7E2A18'; g.font = F(700, 21); g.fillText('⚠ Dikkat', P + 22, y + 36);
+    g.font = F(400, 20);
+    satirlar.forEach((t, i) => g.fillText(t, P + 22, y + 70 + i * 30));
+    y += h + 34;
+  }
+
+  // Cihaz bilgileri
+  y = section('Cihaz Bilgileri', y);
+  const info = [
+    ['Seri No', c.seriNo], ['IMEI 1', c.imei1], ['IMEI 2', c.imei2],
+    ['Aktivasyon', c.aktivasyon], ['Find My (iCloud)', data.findMy ? (data.findMy.acik ? 'AÇIK' : 'Kapalı') : 'Okunamadı'],
+  ].filter(x => x[1]);
+  info.forEach(([a, v], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = P + col * ((W - 2*P) / 2), yy = y + row * 58;
+    g.font = F(400, 17); g.fillStyle = C.soft; g.fillText(a, x, yy);
+    g.font = F(600, 22); g.fillStyle = (a.startsWith('Find My') && v === 'AÇIK') ? '#A3361F' : C.ink; g.fillText(String(v), x, yy + 26);
+  });
+  y += Math.ceil(info.length / 2) * 58 + 24;
+
+  // Pil
+  y = section('Pil', y);
+  g.font = F(700, 64); g.fillStyle = pilRengi(p.saglikYuzde);
+  g.fillText(p.saglikYuzde != null ? `%${p.saglikYuzde}` : '-', P, y + 40);
+  const bx = P + 250, bw = W - P - bx;
+  g.font = F(400, 21); g.fillStyle = C.ink;
+  g.fillText([p.dongu != null ? `${p.dongu} şarj döngüsü` : null, p.mevcutKapasite ? `${p.mevcutKapasite} / ${p.tasarimKapasite} mAh` : null].filter(Boolean).join('  ·  '), bx, y + 6);
+  g.fillStyle = '#EEEDE7'; g.beginPath(); g.roundRect(bx, y + 24, bw, 16, 8); g.fill();
+  g.fillStyle = pilRengi(p.saglikYuzde); g.beginPath(); g.roundRect(bx, y + 24, Math.max(16, bw * Math.min(100, p.saglikYuzde || 0) / 100), 16, 8); g.fill();
+  y += 96;
+
+  // Parça kontrolleri
+  y = section('Parça Kontrolleri', y);
+  const pRow = (label, etiket, aciklama) => {
+    g.font = F(600, 22); g.fillStyle = C.ink; g.fillText(label, P, y);
+    const w = chip(etiket[0], etiket[1], P + 230, y);
+    g.font = F(400, 18); g.fillStyle = C.soft;
+    const ny = wrap(aciklama || '', P + 250 + w, y, W - P - (P + 250 + w), 24);
+    y = Math.max(y + 50, ny + 22);
+  };
+  pRow('Face ID', k.faceId ? (KONTROL_ETIKET[k.faceId.durum] || KONTROL_ETIKET.BILINMIYOR) : ['Okunamadı','info'], k.faceId && k.faceId.aciklama);
+  pRow('Pil', k.pil ? (KONTROL_ETIKET[k.pil.durum] || KONTROL_ETIKET.BILINMIYOR) : ['Okunamadı','info'], k.pil && k.pil.aciklama);
+  pRow('Ekran', EKRAN_ETIKET[data.personel.ekran] || EKRAN_ETIKET.KONTROL_EDILMEDI, 'Parça ve Servis Geçmişi\'nden personel kontrolü');
+  if(data.karsilastirma){
+    const dg = data.karsilastirma.degisen || [];
+    const ne = `${data.karsilastirma.oncekiTakipKodu || ''} · ${new Date(data.karsilastirma.oncekiTarih).toLocaleDateString('tr-TR')}`;
+    pRow('Önceki tarama', dg.length ? [`${dg.length} parça değişmiş`, 'bad'] : ['Parçalar aynı', 'ok'], dg.length ? `${dg.map(x=>x.parca).join(', ')} — ${ne}` : ne);
+  }
+  if(data.personel.parcaNotu){
+    g.font = F(400, 19); g.fillStyle = C.ink;
+    y = wrap('Not: ' + data.personel.parcaNotu, P, y, W - 2*P, 26) + 14;
+  }
+  y += 10;
+
+  // e-Devlet
+  const ed = data.edevlet || {};
+  if(Object.keys(ed).length){
+    y = section('e-Devlet IMEI Kaydı', y);
+    for(const key of ['imei1','imei2']){
+      const e = ed[key]; if(!e) continue;
+      g.font = F(600, 21); g.fillStyle = C.ink; g.fillText(`${key === 'imei1' ? 'IMEI 1' : 'IMEI 2'}  ${e.imei}`, P, y);
+      chip((EDEVLET_ETIKET[e.durum] || EDEVLET_ETIKET.BILINMIYOR)[0], (EDEVLET_ETIKET[e.durum] || EDEVLET_ETIKET.BILINMIYOR)[1], W - P - 190, y);
+      g.font = F(400, 18); g.fillStyle = C.soft;
+      y = wrap([e.durumMetni, e.kaynak].filter(Boolean).join(' · '), P, y + 30, W - 2*P - 200, 24) + 20;
+    }
+    const shots = [];
+    for(const key of ['imei1','imei2']){
+      const h = edevletHam && edevletHam[key];
+      if(h && h.ok && h.ekranGoruntusu){ const im = await loadImageEl(h.ekranGoruntusu); if(im) shots.push(im); }
+    }
+    // e-Devlet sonuç tablosunun ekran görüntüleri (masaüstü uygulaması tabloyu kırpar) — alt alta, tam genişlik
+    for(const im of shots){
+      const sw = Math.min(W - 2*P, im.width * 1.2), sh = im.height * sw / im.width;
+      g.drawImage(im, P, y, sw, sh);
+      g.strokeStyle = C.line; g.lineWidth = 2; g.strokeRect(P, y, sw, sh);
+      y += sh + 16;
+    }
+    if(shots.length) y += 14;
+  }
+
+  // Parça seri numaraları
+  const parcalar = Object.entries(data.parcalar || {});
+  if(parcalar.length){
+    y = section('Parça Seri Numaraları', y);
+    g.font = F(400, 17);
+    parcalar.forEach(([a, v]) => {
+      g.fillStyle = C.soft; g.fillText(a, P, y);
+      g.fillStyle = C.ink;
+      const s = String(v);
+      g.fillText(s.length > 58 ? s.slice(0, 55) + '…' : s, P + 300, y);
+      y += 28;
+    });
+    y += 16;
+  }
+
+  // Alt bilgi
+  g.fillStyle = C.line; g.fillRect(P, y, W - 2*P, 2); y += 34;
+  g.font = F(400, 16); g.fillStyle = C.soft;
+  y = wrap(`İnceleyen: ${data.personel.inceleyen || '-'}. Bilgiler cihazdan USB ile okunmuştur; ekran durumu personel tarafından cihazın Parça ve Servis Geçmişi ekranından girilmiştir. e-Devlet sonucu bilgilendirme amaçlıdır.`, P, y, W - 2*P, 22);
+  y += 20;
+
+  const out = document.createElement('canvas');
+  out.width = W; out.height = Math.ceil(y);
+  out.getContext('2d').drawImage(cv, 0, 0);
+  let url;
+  try{
+    url = out.toDataURL('image/jpeg', 0.85);
+    if(url.length > 900000) url = out.toDataURL('image/jpeg', 0.7);
+  }catch(e){
+    // Logo farklı kaynaktan geldiyse canvas "kirlenir" — logosuz tekrar çiz
+    if(!logosuz) return drawInspectionReport(data, d, edevletHam, true);
+    throw e;
+  }
+  return url;
 }
 
 async function addStatusEntry(){

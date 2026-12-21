@@ -1,0 +1,14 @@
+{
+  "name": "teknonand-servis-masaustu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Teknonand Servis masaüstü uygulaması — panel + iPhone USB inceleme raporu",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "yerel": "electron . --yerel"
+  },
+  "devDependencies": {
+    "electron": "^43.4.1"
+  }
+}
