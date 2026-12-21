@@ -1,6 +1,7 @@
-const CACHE_NAME = 'teknonand-panel-v1';
+const CACHE_NAME = 'teknonand-panel-v2';
 const APP_SHELL = [
   './yonetici-paneli.html',
+  './cihaz-analiz-ortak.js',
   './manifest-panel.json',
   './icon-192.png',
   './icon-512.png',

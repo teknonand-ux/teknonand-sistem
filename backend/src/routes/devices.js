@@ -1052,6 +1052,7 @@ router.get(['/inspections/previous', '/:id/inspections/previous'], async (req, r
     const prev = await prisma.deviceInspection.findFirst({
       where: { OR: or },
       orderBy: { createdAt: 'desc' },
+      omit: { reportImage: true },
       include: { device: { select: { id: true, trackingCode: true, receivedAt: true } } },
     });
     res.json(prev);
@@ -1079,6 +1080,168 @@ router.post('/:id/inspections', async (req, res, next) => {
       },
     });
     res.status(201).json(inspection);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// --- Ayrı Cihaz Analiz programı (analiz-programi/) ---
+// Program taradığı cihazın IMEI/seri numarasıyla açık servis kaydı arar; bulursa raporu
+// o kayda ekler (görsel, kaydın o anki aşamasının görsellerine), bulamazsa "bekleyen"
+// olarak gönderir — panelde Cihaz Kabul ekranında listelenir.
+
+const KAPALI_DURUMLAR = ['DELIVERED', 'RETURNED', 'CANCELLED'];
+// Kaydın durumuna göre rapor görselinin ekleneceği alan
+function gorselAlani(status) {
+  if (status === 'RECEIVED') return 'intakeImages';
+  if (status === 'TESTING' || status === 'READY') return 'readyImages';
+  return 'diagnosingImages';
+}
+function kimlikListesi(q) {
+  return [q.serial, q.imei1, q.imei2]
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter((v) => v.length >= 8 && v.length <= 32);
+}
+
+// GET /api/devices/inspections/match?serial=..&imei1=..&imei2=.. — eşleşen açık kayıtlar
+router.get('/inspections/match', async (req, res, next) => {
+  try {
+    const ids = kimlikListesi(req.query);
+    if (!ids.length) return res.json([]);
+    const list = await prisma.device.findMany({
+      where: {
+        status: { notIn: KAPALI_DURUMLAR },
+        OR: ids.map((v) => ({ imeiSerial: { equals: v, mode: 'insensitive' } })),
+      },
+      orderBy: { receivedAt: 'desc' },
+      take: 5,
+      select: {
+        id: true, trackingCode: true, model: true, imeiSerial: true, status: true, receivedAt: true,
+        customer: { select: { name: true } },
+        dealer: { select: { name: true } },
+      },
+    });
+    res.json(list);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/devices/inspections/pending — kayda bağlanmamış raporlar (son 30 gün, özet)
+router.get('/inspections/pending', async (req, res, next) => {
+  try {
+    const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+    const list = await prisma.deviceInspection.findMany({
+      where: { deviceId: null, createdAt: { gte: since } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: {
+        id: true, createdAt: true, serialNumber: true, imei1: true, imei2: true, data: true,
+        createdByEmployee: { select: { name: true } },
+      },
+    });
+    res.json(list.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      serialNumber: r.serialNumber,
+      imei1: r.imei1,
+      imei2: r.imei2,
+      urunTipi: r.data?.cihaz?.urunTipi || null,
+      uyariSayisi: Array.isArray(r.data?.uyarilar) ? r.data.uyarilar.length : 0,
+      inceleyen: r.createdByEmployee?.name || r.data?.personel?.inceleyen || null,
+    })));
+  } catch (e) {
+    next(e);
+  }
+});
+
+const standaloneSchema = z.object({
+  deviceId: z.string().uuid().nullable().optional(),
+  reportImage: dataUrlImage.refine((v) => v.length <= 1_500_000, 'Rapor görseli çok büyük'),
+  data: inspectionSchema.shape.data,
+});
+
+// POST /api/devices/inspections/standalone — analiz programından rapor
+router.post('/inspections/standalone', async (req, res, next) => {
+  try {
+    const { deviceId, reportImage, data } = standaloneSchema.parse(req.body);
+    if (JSON.stringify(data).length > 300_000) return res.status(413).json({ error: 'Rapor verisi çok büyük' });
+    const kimlik = {
+      serialNumber: data.cihaz.seriNo || null,
+      imei1: data.cihaz.imei1 || null,
+      imei2: data.cihaz.imei2 || null,
+    };
+
+    if (!deviceId) {
+      const inspection = await prisma.deviceInspection.create({
+        data: { deviceId: null, stage: 'RECEIVED', ...kimlik, data, reportImage, createdByEmployeeId: req.user.sub },
+        omit: { reportImage: true, data: true },
+      });
+      return res.status(201).json({ inspection, bekleyen: true });
+    }
+
+    const device = await prisma.device.findUnique({
+      where: { id: deviceId },
+      select: { id: true, status: true, trackingCode: true, imeiSerial: true, intakeImages: true, diagnosingImages: true, readyImages: true },
+    });
+    if (!device) return res.status(404).json({ error: 'Servis kaydı bulunamadı' });
+    if (KAPALI_DURUMLAR.includes(device.status)) return res.status(409).json({ error: 'Bu servis kaydı kapanmış' });
+
+    const alan = gorselAlani(device.status);
+    const mevcut = Array.isArray(device[alan]) ? device[alan] : [];
+    const gorselEklendi = mevcut.length < 4;
+    const guncelle = {};
+    if (gorselEklendi) guncelle[alan] = [...mevcut, reportImage];
+    if (!device.imeiSerial && (kimlik.imei1 || kimlik.serialNumber)) guncelle.imeiSerial = kimlik.imei1 || kimlik.serialNumber;
+
+    const [inspection] = await prisma.$transaction([
+      prisma.deviceInspection.create({
+        data: { deviceId: device.id, stage: device.status, ...kimlik, data, createdByEmployeeId: req.user.sub },
+        omit: { data: true },
+      }),
+      ...(Object.keys(guncelle).length ? [prisma.device.update({ where: { id: device.id }, data: guncelle, select: { id: true } })] : []),
+    ]);
+    res.status(201).json({ inspection, bekleyen: false, trackingCode: device.trackingCode, status: device.status, gorselEklendi });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/devices/inspections/:inspId — tek rapor (görsel dahil)
+router.get('/inspections/:inspId', async (req, res, next) => {
+  try {
+    const r = await prisma.deviceInspection.findUnique({ where: { id: req.params.inspId } });
+    if (!r) return res.status(404).json({ error: 'Rapor bulunamadı' });
+    res.json(r);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// POST /api/devices/inspections/:inspId/attach { deviceId } — bekleyen raporu yeni kayda bağla
+// (görseli panel, kabul formunda kaydın intakeImages alanıyla zaten gönderiyor)
+router.post('/inspections/:inspId/attach', async (req, res, next) => {
+  try {
+    const { deviceId } = z.object({ deviceId: z.string().uuid() }).parse(req.body);
+    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { id: true, status: true } });
+    if (!device) return res.status(404).json({ error: 'Servis kaydı bulunamadı' });
+    const sonuc = await prisma.deviceInspection.updateMany({
+      where: { id: req.params.inspId, deviceId: null },
+      data: { deviceId: device.id, stage: device.status, reportImage: null },
+    });
+    if (!sonuc.count) return res.status(409).json({ error: 'Rapor bulunamadı veya zaten bir kayda bağlı' });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// DELETE /api/devices/inspections/:inspId — yalnızca bekleyen (kayda bağlanmamış) rapor silinir
+router.delete('/inspections/:inspId', async (req, res, next) => {
+  try {
+    const sonuc = await prisma.deviceInspection.deleteMany({ where: { id: req.params.inspId, deviceId: null } });
+    if (!sonuc.count) return res.status(404).json({ error: 'Bekleyen rapor bulunamadı' });
+    res.status(204).end();
   } catch (e) {
     next(e);
   }

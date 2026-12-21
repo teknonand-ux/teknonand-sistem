@@ -218,13 +218,14 @@ model DeviceStatusHistory {
 // raporla karşılaştırma (parça değişmiş mi) hızlı bulunabilsin.
 model DeviceInspection {
   id           String   @id @default(uuid())
-  deviceId     String
-  device       Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  stage        DeviceStatus // raporun alındığı aşama (şimdilik DIAGNOSING)
+  deviceId     String?  // boş: Cihaz Analiz programından gelmiş, Cihaz Kabul'de bekleyen rapor
+  device       Device?  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  stage        DeviceStatus // raporun alındığı aşama
   serialNumber String?
   imei1        String?
   imei2        String?
   data         Json     // tara.py çıktısı + personel girdileri (ekran durumu, e-Devlet sonucu)
+  reportImage  String?  // bekleyen raporun görseli (JPEG dataURL); kayda bağlanınca silinir
   createdByEmployeeId String?
   createdByEmployee   Employee? @relation(fields: [createdByEmployeeId], references: [id])
   createdAt    DateTime @default(now())

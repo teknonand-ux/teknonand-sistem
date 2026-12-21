@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teknonand Cihaz Analiz</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F6F5F1; --ink:#17181C; --ink-soft:#5A5C66;
+    --accent:#2F5EFF; --amber:#E8A33D; --green:#2E9E6D; --red:#C1442A;
+    --line:#DEDCD4; --card:#FFFFFF;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:'Inter','Segoe UI',sans-serif;}
+  header{background:var(--ink); color:var(--paper); display:flex; align-items:center; gap:14px; padding:12px 20px;}
+  header img{height:30px;}
+  header b{font-family:'Space Grotesk',sans-serif; font-size:17px;}
+  header .kim{margin-left:auto; font-size:12.5px; color:#AEB0BC; display:flex; gap:10px; align-items:center;}
+  header .kim button{background:none; border:1px solid #44464f; color:#AEB0BC; border-radius:8px; padding:5px 10px; cursor:pointer; font-size:12px;}
+  main{max-width:820px; margin:0 auto; padding:20px 16px 60px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:16px;}
+  label{font-size:11.5px; color:var(--ink-soft); font-weight:600; display:block; margin-bottom:4px;}
+  input,select,textarea{width:100%; font-family:inherit; font-size:13.5px; border:1.5px solid var(--line); border-radius:8px; padding:9px 11px; background:var(--paper); color:var(--ink); outline:none;}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);}
+  .field{margin-bottom:12px;}
+  button.primary{background:var(--ink); color:var(--paper); border:none; border-radius:9px; padding:11px 18px; font-weight:600; font-size:13.5px; cursor:pointer; margin-top:6px;}
+  button.primary:hover{opacity:.88;}
+  button.ghost{background:none; border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer; color:var(--ink-soft);}
+  button.ghost:hover{border-color:var(--accent); color:var(--accent);}
+  button:disabled{opacity:.4; cursor:not-allowed;}
+  .giris{max-width:360px; margin:60px auto;}
+  .giris h2{font-family:'Space Grotesk',sans-serif; margin:0 0 16px;}
+  .hata{color:var(--red); font-size:13px; min-height:18px;}
+  .bos{text-align:center; padding:40px 20px;}
+  .bos .buyuk{font-size:16px; padding:16px 28px;}
+  .bos p{color:var(--ink-soft); font-size:13px; line-height:1.6;}
+  .hedef{display:flex; gap:10px; align-items:flex-start; padding:9px 10px; border:1.5px solid var(--line); border-radius:10px; margin-bottom:8px; cursor:pointer; font-size:13px;}
+  .hedef input{width:auto; margin-top:2px;}
+  .hedef.secili{border-color:var(--accent); background:rgba(47,94,255,.04);}
+  .hedef small{color:var(--ink-soft);}
+  .basari{background:#E3F4EC; color:#1F5F42; border-radius:12px; padding:16px; font-size:14px; line-height:1.6; margin-bottom:14px;}
+  .basari.uyari{background:#FBF0DD; color:#7A4F12;}
+  .toast{position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--paper); padding:10px 18px; border-radius:9px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .25s; max-width:90vw;}
+  .toast.show{opacity:1;}
+  .lightbox{display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:200; align-items:center; justify-content:center; padding:24px;}
+  .lightbox.show{display:flex;}
+  .lightbox img{max-width:100%; max-height:100%; border-radius:8px;}
+  /* Rapor ekranı (cihaz-analiz-ortak.js) — paneldekiyle aynı */
+  .insp-sec{border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px; background:var(--card);}
+  .insp-sec h4{margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft);}
+  .insp-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:6px 18px; font-size:13px;}
+  .insp-grid div > span:first-child{color:var(--ink-soft); font-size:11.5px; display:block;}
+  .insp-row select{width:auto; min-width:170px; margin:0;}
+  .insp-row{display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--line); font-size:13px; flex-wrap:wrap;}
+  .insp-row:first-of-type{border-top:none;}
+  .insp-row .lbl{width:130px; font-weight:600;}
+  .insp-row .sub{color:var(--ink-soft); font-size:12px; flex:1; min-width:160px;}
+  .chip{display:inline-block; padding:3px 9px; border-radius:20px; font-size:11.5px; font-weight:600; white-space:nowrap;}
+  .chip.ok{background:#E3F4EC; color:#1F7A52;} .chip.bad{background:#F9E4DF; color:#A3361F;} .chip.warn{background:#FBF0DD; color:#9A6416;} .chip.info{background:#EEEDE7; color:var(--ink-soft);}
+  .insp-batt{display:flex; align-items:center; gap:16px;}
+  .insp-batt .pct{font-family:'Space Grotesk',sans-serif; font-size:38px; font-weight:700; line-height:1;}
+  .insp-bar{height:8px; border-radius:6px; background:#EEEDE7; overflow:hidden; margin-top:6px;}
+  .insp-bar i{display:block; height:100%;}
+  .insp-alert{background:#F9E4DF; color:#7E2A18; border-radius:10px; padding:10px 14px; font-size:13px; margin-bottom:12px;}
+  .insp-alert ul{margin:4px 0 0; padding-left:18px;}
+  .insp-actions{display:flex; justify-content:flex-end; gap:10px; margin-top:6px; flex-wrap:wrap;}
+  .insp-shot{width:120px; border-radius:6px; border:1px solid var(--line); cursor:pointer;}
+  .insp-serials{font-size:12px; font-family:ui-monospace,Consolas,monospace; word-break:break-all;}
+  .insp-serials div{padding:3px 0; border-top:1px dashed var(--line);}
+  .insp-wait{padding:30px 10px; text-align:center; color:var(--ink-soft); font-size:14px;}
+  .panic-ozet{font-size:12.5px; color:var(--ink-soft); margin-bottom:6px;}
+  .panic-row{border-top:1px solid var(--line); padding:7px 0;}
+  .panic-head{display:flex; gap:10px; align-items:center; cursor:pointer; flex-wrap:wrap; font-size:13px;}
+  .panic-head .tarih{font-weight:600; min-width:118px;}
+  .panic-head .sub{color:var(--ink-soft); font-size:12px; flex:1; min-width:160px;}
+  .panic-body{background:var(--paper); border-radius:8px; padding:10px 12px; margin-top:6px; font-size:12.5px; line-height:1.5;}
+  .panic-body code{display:block; white-space:pre-wrap; word-break:break-word; font-size:11.5px; background:#fff; border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:4px 0 8px;}
+  .ai-analiz{background:#fff; border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:8px; padding:10px 12px; margin-top:8px; line-height:1.55;}
+</style>
+</head>
+<body>
+<header>
+  <img src="../logo.png" alt="" onerror="this.remove()">
+  <b>Cihaz Analiz</b>
+  <div class="kim" id="kim" style="display:none;"><span id="kim-ad"></span><button onclick="cikis()">Çıkış</button></div>
+</header>
+
+<main>
+  <div id="giris" class="card giris" style="display:none;">
+    <h2>Personel girişi</h2>
+    <div class="field"><label>Kullanıcı adı</label><input id="g-kullanici" autocomplete="username"></div>
+    <div class="field"><label>Şifre</label><input id="g-sifre" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter') girisYap()"></div>
+    <div class="hata" id="g-hata"></div>
+    <button class="primary" style="width:100%;" id="g-btn" onclick="girisYap()">Giriş yap</button>
+    <p style="font-size:12px; color:var(--ink-soft);">Teknik servis programındaki kullanıcı adı ve şifrenizle girin. Raporlar servis programına bu hesapla düşer.</p>
+  </div>
+
+  <div id="ana" style="display:none;">
+    <div id="bos" class="card bos">
+      <button class="primary buyuk" onclick="startInspectionScan()">📱 Cihazı Tara</button>
+      <p>iPhone'u USB kabloyla takın, kilidi açık olsun.<br>"Bu Bilgisayara Güven" sorarsa <b>Güven</b>'e basın.<br>Tarama bitince rapor teknik servis programına gönderilir.</p>
+    </div>
+    <div id="sonuc" style="display:none;"></div>
+    <div id="inspBody"></div>
+  </div>
+</main>
+
+<div class="lightbox" id="lightbox" onclick="this.classList.remove('show')"><img alt=""></div>
+<div class="toast" id="toast"></div>
+
+<script>window.RAPOR_LOGO_YOLU = '../logo.png';</script>
+<script src="../cihaz-analiz-ortak.js"></script>
+<script>
+const API_BASE = 'https://backend-production-a04d.up.railway.app/api';
+let authToken = null, currentUserName = null, companyLogo = null;
+
+const DURUM_ADLARI = {
+  RECEIVED:'Alındı', DIAGNOSING:'İnceleniyor', DIAGNOSIS_DONE:'Arıza tespit edildi', AWAITING_PARTS:'Parça bekliyor',
+  APPROVED:'Onaylandı', IN_REPAIR:'Tamirde', TESTING:'Test ediliyor', READY:'Teslime hazır', SHIPPED:'Kargoda',
+  RETURN_REQUESTED:'İade istendi',
+};
+const GORSEL_ALANI_ADI = { RECEIVED:'Cihaz Kabul', TESTING:'Teslime Hazır', READY:'Teslime Hazır' };
+
+function esc(str){
+  if(str === null || str === undefined) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function openLightbox(src){
+  const box = document.getElementById('lightbox');
+  box.querySelector('img').src = src;
+  box.classList.add('show');
+}
+function depoOku(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function depoYaz(k, v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){ /* depolama kapalı */ } }
+
+async function apiFetch(path, options = {}){
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type':'application/json', ...(authToken ? { Authorization:`Bearer ${authToken}` } : {}), ...(options.headers || {}) },
+  });
+  if(res.status === 401 && authToken){ cikis(); throw new Error('Oturum süresi doldu — yeniden giriş yapın'); }
+  if(!res.ok){
+    let msg = 'İşlem başarısız';
+    try{ msg = (await res.json()).error || msg; }catch(e){ /* gövde yok */ }
+    throw new Error(msg);
+  }
+  if(res.status === 204) return null;
+  return res.json();
+}
+
+// --- Oturum ---
+function ekraniGoster(){
+  const girisli = !!authToken;
+  document.getElementById('giris').style.display = girisli ? 'none' : 'block';
+  document.getElementById('ana').style.display = girisli ? 'block' : 'none';
+  document.getElementById('kim').style.display = girisli ? 'flex' : 'none';
+  document.getElementById('kim-ad').textContent = currentUserName || '';
+  if(!girisli) setTimeout(() => document.getElementById('g-kullanici').focus(), 50);
+}
+async function girisYap(){
+  const username = document.getElementById('g-kullanici').value.trim();
+  const password = document.getElementById('g-sifre').value;
+  const hata = document.getElementById('g-hata'), btn = document.getElementById('g-btn');
+  hata.textContent = '';
+  if(!username || !password){ hata.textContent = 'Kullanıcı adı ve şifre girin'; return; }
+  btn.disabled = true;
+  try{
+    const r = await apiFetch('/auth/employee-login', { method:'POST', body: JSON.stringify({ username, password }) });
+    authToken = r.token; currentUserName = r.user && r.user.name;
+    depoYaz('analiz_token', authToken); depoYaz('analiz_ad', currentUserName);
+    document.getElementById('g-sifre').value = '';
+    logoYukle();
+    ekraniGoster();
+  }catch(e){ hata.textContent = e.message; }
+  btn.disabled = false;
+}
+function cikis(){
+  authToken = null; currentUserName = null;
+  depoYaz('analiz_token', null); depoYaz('analiz_ad', null);
+  closeInspection();
+  ekraniGoster();
+}
+async function logoYukle(){
+  try{ const l = await apiFetch('/settings/companyLogo'); if(l) companyLogo = l; }catch(e){ /* varsayılan logo */ }
+}
+
+// --- Tarama (ortak rapor ekranı: cihaz-analiz-ortak.js) ---
+function ekranDurumu(){
+  const aktif = !!insp;
+  document.getElementById('bos').style.display = aktif || document.getElementById('sonuc').style.display === 'block' ? 'none' : 'block';
+  if(!aktif) document.getElementById('inspBody').innerHTML = '';
+}
+
+async function startInspectionScan(){
+  if(!window.teknonandAgent){ toast('Tarama köprüsü yok — programı yeniden başlatın'); return; }
+  document.getElementById('sonuc').style.display = 'none';
+  const oturum = {};
+  insp = { mod:'analiz', oturum, durum:'taraniyor', edevlet:{}, ekran:'KONTROL_EDILMEDI', parcaNotu:'', eslesmeler:[], hedef:null };
+  ekranDurumu();
+  renderInspection();
+  let r;
+  try{ r = await window.teknonandAgent.tara(); }catch(e){ r = { ok:false, hata:e.message }; }
+  if(!insp || insp.oturum !== oturum) return;
+  if(!r || !r.ok){ insp.durum = 'hata'; insp.hata = (r && r.hata) || 'Tarama başarısız'; renderInspection(); return; }
+  insp.rapor = r.rapor;
+  const c = r.rapor.cihaz || {};
+  const q = (k, v) => v ? `${k}=${encodeURIComponent(v)}` : '';
+  const [onceki, eslesmeler] = await Promise.all([
+    apiFetch(`/devices/inspections/previous?serial=${encodeURIComponent(c.seriNo||'')}&imei=${encodeURIComponent(c.imei1||'')}`).catch(() => null),
+    apiFetch(`/devices/inspections/match?${[q('serial', c.seriNo), q('imei1', c.imei1), q('imei2', c.imei2)].filter(Boolean).join('&')}`).catch(() => []),
+  ]);
+  if(!insp || insp.oturum !== oturum) return;
+  insp.onceki = onceki;
+  insp.degisen = parcaKarsilastir(onceki && onceki.data && onceki.data.parcalar, r.rapor.parcalar);
+  insp.eslesmeler = eslesmeler || [];
+  insp.hedef = insp.eslesmeler.length ? insp.eslesmeler[0].id : 'BEKLEYEN';
+  insp.durum = 'hazir';
+  renderInspection();
+}
+
+function closeInspection(){
+  insp = null;
+  ekranDurumu();
+}
+
+function hedefSec(v){ if(insp){ insp.hedef = v; renderInspection(); } }
+
+// Ortak rapor ekranının altı: raporun servis programında nereye düşeceği
+function inspAksiyonlariHtml(edevletBekliyor){
+  const es = insp.eslesmeler || [];
+  const satir = (id, baslik, alt) => `<label class="hedef ${insp.hedef === id ? 'secili' : ''}">
+      <input type="radio" name="hedef" ${insp.hedef === id ? 'checked' : ''} onchange="hedefSec('${esc(id)}')">
+      <span><b>${baslik}</b><br><small>${alt}</small></span></label>`;
+  return `<div class="insp-sec"><h4>Teknik servise gönder</h4>
+      ${es.length ? '' : '<div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:8px;">Bu IMEI / seri numarasıyla açık servis kaydı bulunamadı.</div>'}
+      ${es.map(d => satir(d.id, `${esc(d.trackingCode)} · ${esc(d.customer ? d.customer.name : '-')}${d.dealer ? ' (' + esc(d.dealer.name) + ')' : ''}`,
+        `${esc(d.model)} · ${esc(DURUM_ADLARI[d.status] || d.status)} · ${new Date(d.receivedAt).toLocaleDateString('tr-TR')} — rapor bu kaydın ${GORSEL_ALANI_ADI[d.status] || 'İnceleniyor'} görsellerine eklenir`)).join('')}
+      ${satir('BEKLEYEN', 'Yeni cihaz — Cihaz Kabul\'e gönder', 'Servis programında Cihaz Kabul ekranında "gelen raporlar" listesine düşer; kayıt açılırken forma eklenir')}
+    </div>
+    <div class="insp-actions">
+      <button type="button" class="ghost" onclick="closeInspection()">Vazgeç</button>
+      <button type="button" class="ghost" onclick="startInspectionScan()">Yeniden Tara</button>
+      <button type="button" class="primary" style="margin-top:0;" id="insp-save-btn" onclick="saveInspection()" ${edevletBekliyor ? 'disabled' : ''}>📤 Teknik Servise Gönder</button>
+    </div>`;
+}
+
+async function saveInspection(){
+  if(!insp || !insp.rapor) return;
+  const btn = document.getElementById('insp-save-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Gönderiliyor…'; }
+  const hedef = insp.hedef !== 'BEKLEYEN' ? (insp.eslesmeler || []).find(d => d.id === insp.hedef) : null;
+  try{
+    const data = inspKayitVerisi();
+    data.asama = !hedef || hedef.status === 'RECEIVED' ? 'RECEIVED' : 'DIAGNOSING';
+    data.kaynak = 'analiz-programi';
+    const img = await drawInspectionReport(data, hedef ? { trackingCode: hedef.trackingCode, customer: hedef.customer } : { trackingCode:'', customer:null }, insp.edevlet);
+    const r = await apiFetch('/devices/inspections/standalone', { method:'POST', body: JSON.stringify({ deviceId: hedef ? hedef.id : null, reportImage: img, data }) });
+    const c = data.cihaz || {};
+    const ad = `${iphoneAdi(c)}${c.imei1 ? ' · ' + c.imei1 : ''}`;
+    let mesaj, uyari = false;
+    if(r.bekleyen) mesaj = `<b>${esc(ad)}</b> raporu gönderildi.<br>Servis programında <b>Cihaz Kabul</b> ekranındaki "Analiz programından gelen raporlar" listesinde bekliyor.`;
+    else if(r.gorselEklendi) mesaj = `<b>${esc(ad)}</b> raporu <b>${esc(r.trackingCode)}</b> kaydına eklendi (${esc(GORSEL_ALANI_ADI[r.status] || 'İnceleniyor')} görselleri).`;
+    else { uyari = true; mesaj = `<b>${esc(ad)}</b> raporu <b>${esc(r.trackingCode)}</b> kaydına kaydedildi, ancak kayıtta 4 görsel dolu olduğu için rapor görseli eklenemedi.`; }
+    window._sonGorsel = img;
+    const box = document.getElementById('sonuc');
+    box.innerHTML = `<div class="basari ${uyari ? 'uyari' : ''}">✓ ${mesaj}</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="primary" style="margin-top:0;" onclick="startInspectionScan()">📱 Yeni Cihaz Tara</button>
+        <button class="ghost" onclick="openLightbox(window._sonGorsel)">Rapor görselini göster</button>
+      </div>`;
+    box.style.display = 'block';
+    closeInspection();
+  }catch(e){
+    toast('Gönderilemedi: ' + e.message);
+    if(btn){ btn.disabled = false; btn.textContent = '📤 Teknik Servise Gönder'; }
+  }
+}
+
+// Açılış
+authToken = depoOku('analiz_token');
+currentUserName = depoOku('analiz_ad');
+if(authToken) logoYukle();
+ekraniGoster();
+</script>
+</body>
+</html>
