@@ -89,8 +89,10 @@ async function sorgula(imei, parent) {
       } catch (e) { /* sayfa değişti — yoklama devam eder */ }
     });
 
+    let mesgul = false; // önceki yoklama (ör. ekran görüntüsü) bitmeden yenisi başlamasın
     const timer = setInterval(async () => {
-      if (win.isDestroyed()) return;
+      if (win.isDestroyed() || mesgul || bitti) return;
+      mesgul = true;
       try {
         const r = await win.webContents.executeJavaScript(EDEVLET_OKU_JS);
         if (!r.sonucAsamasi || r.bekliyor) return;
@@ -124,8 +126,18 @@ async function sorgula(imei, parent) {
           })()`).catch(() => null);
           if (alan && (alan.width < 100 || alan.height < 60)) alan = null;
         }
-        const img = await win.webContents.capturePage(alan || undefined);
-        const kucuk = img.getSize().width > 900 ? img.resize({ width: 900 }) : img;
+        // Ekran görüntüsü alınamazsa (pencere küçültülmüş/örtülü — UnknownVizError) sonuç
+        // yine de döner; görüntü sadece rapordaki kanıt.
+        let ekranGoruntusu = null;
+        try {
+          if (!win.isVisible() || win.isMinimized()) { win.restore(); win.show(); }
+          const img = await Promise.race([
+            win.webContents.capturePage(alan || undefined),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('4 sn zaman aşımı')), 4000)),
+          ]);
+          const kucuk = img.getSize().width > 900 ? img.resize({ width: 900 }) : img;
+          if (!kucuk.isEmpty()) ekranGoruntusu = 'data:image/jpeg;base64,' + kucuk.toJPEG(70).toString('base64');
+        } catch (e) { console.error('[edevlet] ekran görüntüsü alınamadı:', e.message); }
         const f = alanlar(r.metin);
         bitir({
           ok: true,
@@ -133,10 +145,14 @@ async function sorgula(imei, parent) {
           durum: edevletDurum(f.durumMetni || r.metin),
           ...f,
           metin: r.metin.slice(0, 2000),
-          ekranGoruntusu: 'data:image/jpeg;base64,' + kucuk.toJPEG(70).toString('base64'),
+          ekranGoruntusu,
           sorguZamani: new Date().toISOString(),
         });
-      } catch (e) { if (process.env.EDEVLET_DEBUG) console.error('[edevlet]', e.message); }
+      } catch (e) {
+        if (process.env.EDEVLET_DEBUG) console.error('[edevlet]', e.message);
+      } finally {
+        mesgul = false;
+      }
     }, 1200);
 
     const zamanAsimi = setTimeout(() => bitir({ ok: false, hata: 'e-Devlet yanıt vermedi (90 sn). Pencereden sonucu kontrol edin.' }), 90000);

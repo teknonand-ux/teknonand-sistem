@@ -3,6 +3,8 @@ const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { sorgula } = require('./edevlet');
+
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.whenReady().then(async () => {
   const r = await sorgula(process.argv[process.argv.length - 1], null);
   if (r.ekranGoruntusu) {

@@ -14,6 +14,10 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const edevlet = require('./edevlet');
 
+// Windows başka pencerelerin altında kalan pencereyi boyamayı bırakır; e-Devlet
+// penceresinin ekran görüntüsü (capturePage) o zaman takılıyor/UnknownVizError veriyor.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 const YEREL = process.argv.includes('--yerel');
 const PANEL_URL = process.env.TEKNONAND_PANEL_URL || 'https://teknonand-ux.github.io/teknonand-sistem/yonetici-paneli.html';
 const PANEL_FILE = path.join(__dirname, '..', 'yonetici-paneli.html');

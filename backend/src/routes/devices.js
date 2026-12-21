@@ -1003,10 +1003,12 @@ router.get('/:id/inspections', async (req, res, next) => {
   }
 });
 
-// GET /api/devices/:id/inspections/previous?serial=..&imei=.. — aynı seri no / IMEI ile
-// daha önce alınmış en son rapor (bu cihaz kaydı dahil — ör. teslim alırken alınmış rapor).
+// GET /api/devices/inspections/previous?serial=..&imei=.. — aynı seri no / IMEI ile
+// daha önce alınmış en son rapor (bu cihaz kaydı dahil — ör. cihaz kabulde alınmış rapor).
 // Panel, yeni taramayı kaydetmeden önce parça seri numaralarını bununla karşılaştırır.
-router.get('/:id/inspections/previous', async (req, res, next) => {
+// Cihaz kabulde henüz kayıt olmadığı için cihaz id'si gerekmez; eski /:id/... yolu da
+// geriye dönük uyumluluk için duruyor.
+router.get(['/inspections/previous', '/:id/inspections/previous'], async (req, res, next) => {
   try {
     const serial = typeof req.query.serial === 'string' ? req.query.serial.trim() : '';
     const imei = typeof req.query.imei === 'string' ? req.query.imei.trim() : '';

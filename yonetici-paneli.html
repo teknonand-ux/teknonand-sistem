@@ -540,6 +540,10 @@
 
       <div id="intake-single">
       <div class="card">
+        <div class="insp-cta" id="f-insp-cta" style="display:none;">
+          <button type="button" class="primary" style="margin-top:0;" onclick="startInspectionScan('kabul')">📱 Cihazı Tara (USB)</button>
+          <span>iPhone'u bilgisayara takın, kilidi açık olsun. Model ve IMEI otomatik dolar; pil, parça ve e-Devlet raporu cihaz görseli olarak eklenir.</span>
+        </div>
         <div class="form-grid">
           <div class="field suggest-box"><label>Müşteri Adı Soyadı</label><input id="f-name" placeholder="Ahmet Yılmaz" oninput="customerSuggest('name')" autocomplete="off"><div class="suggest-list" id="f-name-suggest"></div></div>
           <div class="field suggest-box"><label>Telefon</label><input id="f-phone" placeholder="05xx xxx xx xx" oninput="customerSuggest('phone')" autocomplete="off"><div class="suggest-list" id="f-phone-suggest"></div></div>
@@ -2421,6 +2425,21 @@ async function createDevice(){
     })
   });
   devices.unshift(device);
+  // Kabulde USB taraması yapıldıysa raporu artık oluşan cihaz kaydına bağla
+  // (formdaki IMEI taranan cihazla eşleşmiyorsa — ör. tarama sonrası başka cihaz girildiyse — bağlanmaz)
+  let raporNotu = '';
+  if(bekleyenKabulRaporu){
+    const data = bekleyenKabulRaporu;
+    bekleyenKabulRaporu = null;
+    if(imei && !imeiUyumsuzMu(imei, data.cihaz || {})){
+      try{
+        await apiFetch(`/devices/${device.id}/inspections`, { method:'POST', body: JSON.stringify({ stage:'RECEIVED', data }) });
+        raporNotu = ' · tarama raporu kaydedildi';
+      }catch(e){ raporNotu = ' · ⚠ tarama raporu kaydedilemedi: ' + e.message; }
+    } else {
+      raporNotu = ' · ⚠ tarama raporu bu cihazla eşleşmediği için bağlanmadı';
+    }
+  }
   ['f-name','f-phone','f-model','f-imei','f-issue','f-backup-phone','f-device-pass','f-cargo-address'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('f-dealer').value = '';
   document.getElementById('f-device-off').checked = false;
@@ -2434,7 +2453,7 @@ async function createDevice(){
     document.getElementById('btn-'+key).style.display = 'inline-block';
   });
   setDefaultReceivedTime();
-  toast(`Kayıt oluşturuldu — takip kodu: ${device.trackingCode}${sendWhatsapp ? ' (WhatsApp bildirimi gönderildi)' : ' (WhatsApp bildirimi gönderilmedi)'}`);
+  toast(`Kayıt oluşturuldu — takip kodu: ${device.trackingCode}${sendWhatsapp ? ' (WhatsApp bildirimi gönderildi)' : ' (WhatsApp bildirimi gönderilmedi)'}${raporNotu}`);
   renderAll();
   openDevice(device.id);
 }
@@ -3821,7 +3840,7 @@ const IPHONE_ADLARI = {
   'iPhone14,7':'iPhone 14','iPhone14,8':'iPhone 14 Plus','iPhone15,2':'iPhone 14 Pro','iPhone15,3':'iPhone 14 Pro Max',
   'iPhone15,4':'iPhone 15','iPhone15,5':'iPhone 15 Plus','iPhone16,1':'iPhone 15 Pro','iPhone16,2':'iPhone 15 Pro Max',
   'iPhone17,3':'iPhone 16','iPhone17,4':'iPhone 16 Plus','iPhone17,1':'iPhone 16 Pro','iPhone17,2':'iPhone 16 Pro Max','iPhone17,5':'iPhone 16e',
-  'iPhone18,3':'iPhone 17','iPhone18,4':'iPhone Air','iPhone18,1':'iPhone 17 Pro','iPhone18,2':'iPhone 17 Pro Max',
+  'iPhone18,3':'iPhone 17','iPhone18,4':'iPhone 17 Air','iPhone18,1':'iPhone 17 Pro','iPhone18,2':'iPhone 17 Pro Max',
 };
 const EDEVLET_ETIKET = { KAYITLI:['Kayıtlı','ok'], KAYITSIZ:['Kayıtsız','bad'], KAYIP_CALINTI:['Kayıp / Çalıntı','bad'], BILINMIYOR:['Belirlenemedi','warn'] };
 const EKRAN_ETIKET = { KONTROL_EDILMEDI:['Kontrol edilmedi','warn'], ORIJINAL:['Orijinal','ok'], BILINMEYEN_PARCA:['Bilinmeyen parça','bad'] };
@@ -3871,27 +3890,37 @@ function inspUyarilar(){
   return out;
 }
 
-async function startInspectionScan(){
+// mod: 'inceleme' (cihaz detayında İnceleniyor aşaması) | 'kabul' (Cihaz Kabul formu — henüz kayıt yok)
+function inspGorselAnahtari(mod){ return mod === 'kabul' ? 'intake' : 'diagnosing'; }
+function inspGorselOnizleme(mod){ return mod === 'kabul' ? 'f-intake-images-preview' : 'st-diagnosing-images-preview'; }
+let bekleyenKabulRaporu = null; // kabul formunda alınan tarama — kayıt oluşturulunca cihaza bağlanır
+
+async function startInspectionScan(mod){
   if(!hasAgent()){ toast('Bu özellik yalnızca Teknonand Servis masaüstü uygulamasında çalışır'); return; }
-  const d = devices.find(x=>x.id===currentDeviceId);
-  if(!d) return;
-  if(tempImages.diagnosing.length >= 4){ toast('En fazla 4 görsel var — rapor için önce birini kaldırın'); return; }
-  const deviceId = d.id;
-  insp = { deviceId, durum:'taraniyor', edevlet:{}, ekran:'KONTROL_EDILMEDI', parcaNotu:'' };
+  mod = mod || (insp && insp.mod) || 'inceleme';
+  let d = null;
+  if(mod === 'inceleme'){
+    d = devices.find(x=>x.id===currentDeviceId);
+    if(!d) return;
+  }
+  if(tempImages[inspGorselAnahtari(mod)].length >= 4){ toast('En fazla 4 görsel var — rapor için önce birini kaldırın'); return; }
+  const deviceId = d ? d.id : null;
+  const oturum = {};
+  insp = { mod, oturum, deviceId, durum:'taraniyor', edevlet:{}, ekran:'KONTROL_EDILMEDI', parcaNotu:'' };
   document.getElementById('inspModal').classList.add('show');
   renderInspection();
   let r;
   try{ r = await window.teknonandAgent.tara(); }catch(e){ r = { ok:false, hata:e.message }; }
-  if(!insp || insp.deviceId !== deviceId) return;
+  if(!insp || insp.oturum !== oturum) return;
   if(!r || !r.ok){ insp.durum = 'hata'; insp.hata = (r && r.hata) || 'Tarama başarısız'; renderInspection(); return; }
   insp.rapor = r.rapor;
   const c = r.rapor.cihaz || {};
   try{
-    insp.onceki = await apiFetch(`/devices/${deviceId}/inspections/previous?serial=${encodeURIComponent(c.seriNo||'')}&imei=${encodeURIComponent(c.imei1||'')}`);
+    insp.onceki = await apiFetch(`/devices/inspections/previous?serial=${encodeURIComponent(c.seriNo||'')}&imei=${encodeURIComponent(c.imei1||'')}`);
   }catch(e){ insp.onceki = null; }
-  if(!insp || insp.deviceId !== deviceId) return;
+  if(!insp || insp.oturum !== oturum) return;
   insp.degisen = parcaKarsilastir(insp.onceki && insp.onceki.data && insp.onceki.data.parcalar, r.rapor.parcalar);
-  insp.imeiUyumsuz = imeiUyumsuzMu(d.imeiSerial, c);
+  insp.imeiUyumsuz = imeiUyumsuzMu(mod === 'kabul' ? document.getElementById('f-imei').value : d.imeiSerial, c);
   insp.durum = 'hazir';
   renderInspection();
 }
@@ -3899,14 +3928,14 @@ async function startInspectionScan(){
 async function inspEdevletSorgula(){
   if(!insp || !insp.rapor) return;
   const c = insp.rapor.cihaz || {};
-  const deviceId = insp.deviceId;
+  const oturum = insp.oturum;
   for(const k of ['imei1','imei2']){
     if(!c[k]) continue;
     insp.edevlet[k] = { yukleniyor:true };
     renderInspection();
     let r;
     try{ r = await window.teknonandAgent.edevletImei(c[k]); }catch(e){ r = { ok:false, hata:e.message }; }
-    if(!insp || insp.deviceId !== deviceId) return;
+    if(!insp || insp.oturum !== oturum) return;
     insp.edevlet[k] = r || { ok:false, hata:'Yanıt yok' };
     renderInspection();
   }
@@ -4004,7 +4033,7 @@ function renderInspection(){
     </details>
     <div class="insp-actions">
       <button type="button" class="ghost" onclick="startInspectionScan()">Yeniden Tara</button>
-      <button type="button" class="primary" style="margin-top:0;" id="insp-save-btn" onclick="saveInspection()" ${edevletBekliyor?'disabled':''}>Raporu Kaydet ve Görsele Ekle</button>
+      <button type="button" class="primary" style="margin-top:0;" id="insp-save-btn" onclick="saveInspection()" ${edevletBekliyor?'disabled':''}>${insp.mod === 'kabul' ? 'Forma Ekle' : 'Raporu Kaydet ve Görsele Ekle'}</button>
     </div>`;
 }
 
@@ -4017,6 +4046,7 @@ function inspKayitVerisi(){
   });
   return {
     ...r,
+    asama: insp.mod === 'kabul' ? 'RECEIVED' : 'DIAGNOSING',
     personel: { ekran: insp.ekran, parcaNotu: (insp.parcaNotu||'').trim() || null, inceleyen: currentUserName },
     edevlet,
     karsilastirma: insp.onceki ? { oncekiId: insp.onceki.id, oncekiTarih: insp.onceki.createdAt, oncekiTakipKodu: insp.onceki.device && insp.onceki.device.trackingCode, degisen: insp.degisen || [] } : null,
@@ -4026,6 +4056,7 @@ function inspKayitVerisi(){
 
 async function saveInspection(){
   if(!insp || !insp.rapor) return;
+  if(insp.mod === 'kabul') return inspKabulFormunaEkle();
   const d = devices.find(x=>x.id===insp.deviceId);
   if(!d) return;
   if(tempImages.diagnosing.length >= 4){ toast('En fazla 4 görsel var — rapor için önce birini kaldırın'); return; }
@@ -4049,6 +4080,43 @@ async function saveInspection(){
   }catch(e){
     toast('Rapor kaydedilemedi: ' + e.message);
     if(btn){ btn.disabled = false; btn.textContent = 'Raporu Kaydet ve Görsele Ekle'; }
+  }
+}
+
+// Cihaz Kabul: henüz cihaz kaydı yok — formu doldurur, rapor görselini cihaz görsellerine
+// ekler, tarama verisini bekletir; createDevice kayıt oluşunca cihaza bağlayıp kaydeder.
+async function inspKabulFormunaEkle(){
+  if(tempImages.intake.length >= 4){ toast('En fazla 4 görsel var — rapor için önce birini kaldırın'); return; }
+  const btn = document.getElementById('insp-save-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Ekleniyor…'; }
+  try{
+    const data = inspKayitVerisi();
+    const c = data.cihaz || {};
+    const notlar = [];
+    const modelEl = document.getElementById('f-model');
+    if(IPHONE_ADLARI[c.urunTipi] && modelEl.value.trim() !== IPHONE_ADLARI[c.urunTipi]){
+      if(modelEl.value.trim()) notlar.push(`model "${modelEl.value.trim()}" → "${IPHONE_ADLARI[c.urunTipi]}"`);
+      modelEl.value = IPHONE_ADLARI[c.urunTipi];
+    }
+    const imeiEl = document.getElementById('f-imei');
+    if(c.imei1 && (!imeiEl.value.trim() || imeiUyumsuzMu(imeiEl.value, c))){
+      if(imeiEl.value.trim()) notlar.push('IMEI cihazdan okunanla değiştirildi');
+      imeiEl.value = c.imei1;
+      onImeiFieldChange();
+    } else if(!c.imei1 && c.seriNo && !imeiEl.value.trim()){
+      imeiEl.value = c.seriNo;
+      onImeiFieldChange();
+    }
+    const musteri = document.getElementById('f-name').value.trim();
+    const img = await drawInspectionReport(data, { trackingCode: '', customer: musteri ? { name: musteri } : null }, insp.edevlet);
+    tempImages.intake.push(img);
+    renderImageThumbs(tempImages.intake, 'f-intake-images-preview', 'intake');
+    bekleyenKabulRaporu = data;
+    closeInspection();
+    toast(`Rapor forma eklendi${notlar.length ? ' — ' + notlar.join(', ') : ''}. Kayıt oluşturulunca cihaza bağlanır.`);
+  }catch(e){
+    toast('Rapor eklenemedi: ' + e.message);
+    if(btn){ btn.disabled = false; btn.textContent = 'Forma Ekle'; }
   }
 }
 
@@ -4103,7 +4171,7 @@ async function drawInspectionReport(data, d, edevletHam, logosuz = false){
   const logo = logosuz ? null : await loadImageEl(companyLogo || 'logo.png');
   let tx = P;
   if(logo){ const h = 64, w = Math.min(160, logo.width * h / logo.height); g.drawImage(logo, P, 34, w, h); tx = P + w + 20; }
-  g.fillStyle = '#fff'; g.font = F(700, 34); g.fillText('Cihaz İnceleme Raporu', tx, 76);
+  g.fillStyle = '#fff'; g.font = F(700, 34); g.fillText(data.asama === 'RECEIVED' ? 'Cihaz Kabul Raporu' : 'Cihaz İnceleme Raporu', tx, 76);
   g.font = F(400, 19); g.fillStyle = '#AEB0BC';
   g.fillText(new Date(data.taramaZamani || Date.now()).toLocaleString('tr-TR'), tx, 106);
   g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = F(700, 24); g.fillText(d.trackingCode || '', W - P, 76);
@@ -7169,6 +7237,7 @@ document.querySelectorAll('nav button').forEach(b=>{
 });
 
 tryResumeSession();
+if(hasAgent()) document.getElementById('f-insp-cta').style.display = 'flex';
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
