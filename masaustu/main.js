@@ -94,7 +94,7 @@ ipcMain.handle('tara', async (event) => {
   if (!fs.existsSync(script)) return { ok: false, hata: `Tarayıcı bulunamadı: ${script}` };
   return new Promise((resolve) => {
     execFile(pythonYolu(), [script], {
-      timeout: 120000, windowsHide: true, maxBuffer: 10 * 1024 * 1024,
+      timeout: 180000, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
     }, (err, stdout, stderr) => {
       let json = null;
@@ -103,6 +103,26 @@ ipcMain.handle('tara', async (event) => {
       const ham = (json && json._hata) || stderr || (err && err.message) || '';
       console.error('[tara]', ham);
       resolve({ ok: false, hata: hataMesaji(ham), ham: String(ham).slice(0, 500) });
+    });
+  });
+});
+
+// AI incelemesi için panic-full dosyasının tam metni (tara.py taramada raporlar/panic/ altına yazar)
+ipcMain.handle('panic-metni', async (event, seriNo, dosya) => {
+  if (!yetkiliMi(event)) throw new Error('Yetkisiz');
+  if (!/^[\w-]+$/.test(String(seriNo || '')) || !/^[\w.-]+$/.test(String(dosya || ''))) return { ok: false, hata: 'Geçersiz dosya' };
+  const script = path.join(TARAYICI_DIR, 'tara.py');
+  return new Promise((resolve) => {
+    execFile(pythonYolu(), [script, '--panic-oku', seriNo, dosya], {
+      timeout: 30000, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    }, (err, stdout) => {
+      if (err) {
+        let h = err.message;
+        try { h = JSON.parse(stdout)._hata || h; } catch (e) { /* düz hata */ }
+        return resolve({ ok: false, hata: h });
+      }
+      resolve({ ok: true, metin: stdout });
     });
   });
 });

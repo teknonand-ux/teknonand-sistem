@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const { prisma } = require('../lib/prisma');
 const { requireAuth, requireEmployee, requireAdmin } = require('../middleware/auth');
@@ -6,6 +7,7 @@ const { sendStatusWhatsapp, sendDocumentWhatsapp, sendGoogleReviewRequest } = re
 const { buildDeliveryFormPdfBuffer } = require('../services/pdfGenerator');
 const { isAutoInvoiceMethod, requestInvoiceForPayment } = require('../services/odeal');
 const { isValidTcKimlikNo } = require('../lib/tckn');
+const { panicAnalizEt } = require('../services/panicAnaliz');
 
 // invoice-draft (PATCH) ve approve-invoice (POST) — ikisi de aynı taslak
 // alanlarını kabul ediyor, tek yerden tanımlanır.
@@ -987,6 +989,37 @@ const inspectionSchema = z.object({
       imei2: z.string().max(32).nullable().optional(),
     }).passthrough(),
   }).passthrough(),
+});
+
+// POST /api/devices/panic-analysis — iPhone panic-full kaydını Claude ile yorumlatır.
+// Masaüstü uygulaması dosyanın tamamını gönderir; sonuç panelde gösterilip tarama
+// raporuna eklenir (burada saklanmaz). Her çağrı ücretli olduğu için personel başına
+// sınırlı: 10 dakikada 20 istek.
+const panicLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user.sub,
+  message: { error: 'Çok fazla AI isteği — birkaç dakika sonra tekrar deneyin' },
+});
+const panicAnalysisSchema = z.object({
+  metin: z.string().min(20).max(1_800_000), // express.json sınırı 2 MB
+  model: z.string().max(100).optional(),
+  iosSurumu: z.string().max(100).optional(),
+  kuralYorumu: z.string().max(2000).optional(),
+});
+router.post('/panic-analysis', panicLimiter, async (req, res, next) => {
+  try {
+    const input = panicAnalysisSchema.parse(req.body);
+    const sonuc = await panicAnalizEt(input);
+    res.json(sonuc);
+  } catch (e) {
+    // Servisin bilerek yazdığı mesajlar (anahtar yok, AI yoğun vb.) panele ulaşsın —
+    // errorHandler 5xx mesajlarını gizliyor.
+    if (e && e.status && e.message && !(e instanceof z.ZodError)) return res.status(e.status).json({ error: e.message });
+    next(e);
+  }
 });
 
 // GET /api/devices/:id/inspections — bu cihaza ait raporlar (en yeni önce)

@@ -17,6 +17,8 @@ from pathlib import Path
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.services.diagnostics import DiagnosticsService
 
+import panic as panic_mod
+
 RAPOR_DIR = Path(__file__).parent / "raporlar"
 
 # iOS < 17.4'te MobileGestalt üzerinden okunabilen parça seri numaraları.
@@ -147,6 +149,23 @@ async def parca_oku(diag):
     return parcalar, kontroller, fm
 
 
+def _gun_once(tarih):
+    if not tarih:
+        return None
+    try:
+        t = datetime.fromisoformat(str(tarih)[:19].replace(" ", "T"))
+    except ValueError:
+        return None
+    return (datetime.now() - t).days
+
+
+def _en_sik(kayitlar):
+    say = {}
+    for k in kayitlar:
+        say[k.get("baslik")] = say.get(k.get("baslik"), 0) + 1
+    return max(say, key=say.get)
+
+
 async def tara(ham: bool):
     lockdown = await create_using_usbmux()
     v = lockdown.all_values
@@ -231,6 +250,16 @@ async def tara(ham: bool):
                 "ioregPowerSource": await guvenli(diag.ioregistry(ioclass="IOPMPowerSource")),
             }
 
+    # panic-full kayıtları (yalnızca okunur, cihazdan silinmez)
+    pr = await guvenli(panic_mod.panicleri_oku(lockdown, rapor["cihaz"]["seriNo"]), None)
+    if isinstance(pr, dict) and "_hata" not in pr:
+        rapor["panic"] = pr
+        son30 = [k for k in pr["kayitlar"] if _gun_once(k.get("tarih")) is not None and _gun_once(k.get("tarih")) <= 30]
+        if son30:
+            rapor["uyarilar"].append(f"Son 30 günde {len(son30)} panic (yeniden başlama) kaydı — en sık: {_en_sik(son30)}")
+    else:
+        rapor["panic"] = {"_okunamadi": (pr or {}).get("_hata", "bilinmiyor"), "kayitlar": []}
+
     if rapor["findMy"] and (rapor["findMy"].get("acik") or rapor["findMy"].get("IsAssociated")):
         rapor["uyarilar"].append("Find My (iCloud) AÇIK")
     if rapor["cihaz"]["aktivasyon"] and rapor["cihaz"]["aktivasyon"] != "Activated":
@@ -247,6 +276,15 @@ async def tara(ham: bool):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    if "--panic-oku" in sys.argv:
+        # masaüstü uygulaması: AI incelemesi için panic dosyasının tam metni
+        i = sys.argv.index("--panic-oku")
+        try:
+            sys.stdout.write(panic_mod.dosya_oku(sys.argv[i + 1], sys.argv[i + 2]))
+        except Exception as e:  # noqa: BLE001
+            print(json.dumps({"_hata": f"{type(e).__name__}: {e}"}, ensure_ascii=False))
+            sys.exit(1)
+        sys.exit(0)
     try:
         asyncio.run(tara("--ham" in sys.argv))
     except Exception as e:  # noqa: BLE001

@@ -297,6 +297,14 @@
   .insp-serials{font-size:12px; font-family:ui-monospace,Consolas,monospace; word-break:break-all;}
   .insp-serials div{padding:3px 0; border-top:1px dashed var(--line);}
   .insp-wait{padding:30px 10px; text-align:center; color:var(--ink-soft); font-size:14px;}
+  .panic-ozet{font-size:12.5px; color:var(--ink-soft); margin-bottom:6px;}
+  .panic-row{border-top:1px solid var(--line); padding:7px 0;}
+  .panic-head{display:flex; gap:10px; align-items:center; cursor:pointer; flex-wrap:wrap; font-size:13px;}
+  .panic-head .tarih{font-weight:600; min-width:118px;}
+  .panic-head .sub{color:var(--ink-soft); font-size:12px; flex:1; min-width:160px;}
+  .panic-body{background:var(--paper); border-radius:8px; padding:10px 12px; margin-top:6px; font-size:12.5px; line-height:1.5;}
+  .panic-body code{display:block; white-space:pre-wrap; word-break:break-word; font-size:11.5px; background:#fff; border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:4px 0 8px;}
+  .ai-analiz{background:#fff; border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:8px; padding:10px 12px; margin-top:8px; line-height:1.55;}
   .admin-only{}
   body.restricted-user .admin-only{display:none !important;}
   .user-select{margin-top:14px; padding-top:14px; border-top:1px solid #333;}
@@ -3983,6 +3991,8 @@ function inspUyarilar(){
     if(durum === 'KAYITSIZ' || durum === 'KAYIP_CALINTI') out.push(`${k === 'imei1' ? 'IMEI 1' : 'IMEI 2'} e-Devlet: ${EDEVLET_ETIKET[durum][0]}`);
   });
   if(r.cihaz && r.cihaz.aktivasyon && r.cihaz.aktivasyon !== 'Activated') out.push(`Aktivasyon durumu: ${r.cihaz.aktivasyon}`);
+  const son30 = ((r.panic && r.panic.kayitlar) || []).filter(k => { const g = panicGunOnce(k.tarih); return g != null && g <= 30; });
+  if(son30.length) out.push(`Son 30 günde ${son30.length} panic (kendiliğinden yeniden başlama) — en sık: ${panicEnSik(son30)}`);
   return out;
 }
 
@@ -4124,6 +4134,7 @@ function renderInspection(){
       <div style="margin-top:8px;"><button type="button" class="ghost" onclick="inspEdevletSorgula()" ${edevletBekliyor?'disabled':''}>🔎 e-Devlet'te Sorgula</button>
       <span style="font-size:11.5px; color:var(--ink-soft); margin-left:8px;">Ayrı pencerede açılır; sorgu bitince kendiliğinden kapanır.</span></div>
     </div>
+    <div class="insp-sec"><h4>Panic Kayıtları (Full Panic)</h4>${panicBolumuHtml(r.panic)}</div>
     <details class="insp-sec"><summary style="cursor:pointer; font-size:12px; color:var(--ink-soft);">PARÇA SERİ NUMARALARI</summary>
       <div class="insp-serials" style="margin-top:8px;">${Object.entries(r.parcalar||{}).map(([a,v])=>`<div><b>${esc(a)}:</b> ${esc(v)}</div>`).join('')}</div>
     </details>
@@ -4131,6 +4142,108 @@ function renderInspection(){
       <button type="button" class="ghost" onclick="startInspectionScan()">Yeniden Tara</button>
       <button type="button" class="primary" style="margin-top:0;" id="insp-save-btn" onclick="saveInspection()" ${edevletBekliyor?'disabled':''}>${insp.mod === 'kabul' ? 'Forma Ekle' : 'Raporu Kaydet ve Görsele Ekle'}</button>
     </div>`;
+}
+
+// --- Panic kayıtları (cihaz-tarayici/panic.py okur ve kural tabanlı yorumlar) ---
+const PANIC_GUVEN = { yuksek:'yüksek', orta:'orta', dusuk:'düşük' };
+function panicSinifi(kat){
+  if(['sensor','sep','nand','baseband','kernel','smc'].includes(kat)) return 'bad';
+  if(kat === 'bilinmiyor' || kat === 'hata') return 'info';
+  return 'warn';
+}
+function panicTarihParca(t){
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(t || ''));
+  return m ? { y:m[1], mo:m[2], d:m[3], h:m[4], mi:m[5] } : null;
+}
+function panicTarihMetni(t){
+  const p = panicTarihParca(t);
+  return p ? `${p.d}.${p.mo}.${p.y} ${p.h}:${p.mi}` : (t ? String(t).slice(0, 16) : '-');
+}
+function panicGunOnce(t){
+  const p = panicTarihParca(t);
+  if(!p) return null;
+  return Math.floor((Date.now() - new Date(`${p.y}-${p.mo}-${p.d}T${p.h}:${p.mi}:00`).getTime()) / 86400000);
+}
+function panicEnSik(kayitlar){
+  const say = {};
+  kayitlar.forEach(k => { say[k.baslik] = (say[k.baslik] || 0) + 1; });
+  const [ad, n] = Object.entries(say).sort((a, b) => b[1] - a[1])[0] || ['-', 0];
+  return `${ad} (${n})`;
+}
+function panicSeriKlasoru(seri){ return String(seri || 'cihaz').replace(/[^A-Za-z0-9_-]/g, '_'); }
+// AI yanıtındaki **kalın** ve satır sonlarını güvenli biçimde göster
+function mdBasit(s){ return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
+function aiOzetSatiri(analiz){
+  const m = /\*\*Özet:\*\*\s*([^\n]+)/.exec(analiz || '');
+  return (m ? m[1] : String(analiz || '').split('\n').find(x => x.trim()) || '').replace(/\*\*/g, '').trim();
+}
+
+function panicBolumuHtml(pn){
+  pn = pn || { kayitlar: [] };
+  if(pn._okunamadi) return `<div class="insp-row"><span class="chip warn">Okunamadı</span><span class="sub">${esc(pn._okunamadi)}</span></div>`;
+  const ks = pn.kayitlar || [];
+  if(!ks.length) return `<div class="insp-row"><span class="chip ok">Panic kaydı yok</span><span class="sub">Cihaz kendiliğinden yeniden başlama (panic-full) kaydı tutmamış.</span></div>`;
+  const gorunen = insp.panicHepsi ? ks : ks.slice(0, 12);
+  const son30 = ks.filter(k => { const g = panicGunOnce(k.tarih); return g != null && g <= 30; }).length;
+  return `
+    <div class="panic-ozet">${pn.toplam > ks.length ? `Cihazda ${pn.toplam} kayıt var, en yeni ${ks.length} tanesi okundu. ` : `${ks.length} kayıt. `}Son 30 gün: <b>${son30}</b> · En sık: <b>${esc(panicEnSik(ks))}</b> · Satıra tıklayıp ayrıntıyı açın.</div>
+    ${gorunen.map((k, i) => `
+      <div class="panic-row">
+        <div class="panic-head" onclick="panicAcKapa(${i})">
+          <span class="tarih">${esc(panicTarihMetni(k.tarih))}</span>
+          <span class="chip ${panicSinifi(k.kategori)}">${esc(k.baslik || '-')}</span>
+          <span class="sub">${esc(k.olasiParca || '')}</span>
+          ${k.ai && k.ai.analiz ? '<span class="chip info">AI ✓</span>' : ''}
+          <span>${k.acik ? '▴' : '▾'}</span>
+        </div>
+        ${k.acik ? `<div class="panic-body">
+          <code>${esc(k.ozet || '')}</code>
+          ${esc(k.aciklama || '')}
+          ${(k.eksikSensorler || []).length ? `<div style="margin-top:6px;"><b>Eksik sensörler:</b><ul style="margin:4px 0 0; padding-left:18px;">${k.eksikSensorler.map(e => `<li><b>${esc(e.sensor)}</b> — ${esc(e.parca)}</li>`).join('')}</ul></div>` : ''}
+          <div style="margin-top:6px; color:var(--ink-soft); font-size:11.5px;">Kural tabanlı yorum · güven: ${PANIC_GUVEN[k.guven] || '-'}${k.iosSurumu ? ' · ' + esc(k.iosSurumu) : ''} · ${esc(k.dosya || '')}</div>
+          <div style="margin-top:8px;">
+            <button type="button" class="ghost" onclick="panicAiIncele(${i})" ${k.ai && k.ai.yukleniyor ? 'disabled' : ''}>${k.ai && k.ai.yukleniyor ? '⏳ AI inceliyor… (20-60 sn)' : (k.ai && k.ai.analiz ? '🤖 Yeniden incele' : '🤖 AI ile incele (dosyanın tamamı)')}</button>
+          </div>
+          ${k.ai && k.ai.hata ? `<div class="insp-alert" style="margin:8px 0 0;">${esc(k.ai.hata)}</div>` : ''}
+          ${k.ai && k.ai.analiz ? `<div class="ai-analiz">${mdBasit(k.ai.analiz)}</div>` : ''}
+        </div>` : ''}
+      </div>`).join('')}
+    ${ks.length > 12 && !insp.panicHepsi ? `<button type="button" class="ghost" style="margin-top:6px;" onclick="insp.panicHepsi=true; renderInspection();">Tümünü göster (${ks.length})</button>` : ''}`;
+}
+
+function panicAcKapa(i){
+  const k = insp && insp.rapor && insp.rapor.panic && insp.rapor.panic.kayitlar[i];
+  if(!k) return;
+  k.acik = !k.acik;
+  renderInspection();
+}
+
+async function panicAiIncele(i){
+  if(!insp || !insp.rapor) return;
+  const k = insp.rapor.panic && insp.rapor.panic.kayitlar[i];
+  if(!k || (k.ai && k.ai.yukleniyor)) return;
+  if(!window.teknonandAgent || typeof window.teknonandAgent.panicMetni !== 'function'){
+    k.ai = { hata: 'Masaüstü uygulaması bu özellik için eski — programı kapatıp yeniden açın.' };
+    renderInspection(); return;
+  }
+  const c = insp.rapor.cihaz || {};
+  const oturum = insp.oturum;
+  k.ai = { yukleniyor: true };
+  renderInspection();
+  try{
+    const m = await window.teknonandAgent.panicMetni(panicSeriKlasoru(c.seriNo), k.dosya);
+    if(!m || !m.ok) throw new Error((m && m.hata) || 'Panic dosyası okunamadı — cihazı yeniden tarayın');
+    const r = await apiFetch('/devices/panic-analysis', { method:'POST', body: JSON.stringify({
+      metin: m.metin, model: iphoneAdi(c), iosSurumu: k.iosSurumu || c.iosSurumu || undefined,
+      kuralYorumu: `${k.baslik} — ${k.olasiParca}`.slice(0, 2000),
+    }) });
+    if(!insp || insp.oturum !== oturum) return;
+    k.ai = { analiz: r.analiz, model: r.model, zaman: new Date().toISOString() };
+  }catch(e){
+    if(!insp || insp.oturum !== oturum) return;
+    k.ai = { hata: 'AI incelemesi yapılamadı: ' + e.message };
+  }
+  renderInspection();
 }
 
 function inspKayitVerisi(){
@@ -4146,6 +4259,11 @@ function inspKayitVerisi(){
     personel: { ekran: insp.ekran, parcaNotu: (insp.parcaNotu||'').trim() || null, inceleyen: currentUserName },
     edevlet,
     karsilastirma: insp.onceki ? { oncekiId: insp.onceki.id, oncekiTarih: insp.onceki.createdAt, oncekiTakipKodu: insp.onceki.device && insp.onceki.device.trackingCode, degisen: insp.degisen || [] } : null,
+    // panic: arayüz durumu (açık/yükleniyor) ve yerel klasör yolu kaydedilmez; AI analizi saklanır
+    panic: r.panic ? {
+      toplam: r.panic.toplam, okunan: r.panic.okunan, _okunamadi: r.panic._okunamadi,
+      kayitlar: (r.panic.kayitlar || []).map(({ acik, ai, ...k }) => ({ ...k, ...(ai && ai.analiz ? { ai: { analiz: ai.analiz, model: ai.model, zaman: ai.zaman } } : {}) })),
+    } : null,
     uyarilar: inspUyarilar(),
   };
 }
@@ -4375,6 +4493,37 @@ async function drawInspectionReport(data, d, edevletHam, logosuz = false){
       y += sh + 16;
     }
     if(shots.length) y += 14;
+  }
+
+  // Panic kayıtları
+  const pn = data.panic;
+  if(pn){
+    y = section('Panic Kayıtları (Full Panic)', y);
+    const ks = pn.kayitlar || [];
+    if(pn._okunamadi){
+      chip('Okunamadı', 'warn', P, y); y += 50;
+    } else if(!ks.length){
+      chip('Panic kaydı yok', 'ok', P, y);
+      g.font = F(400, 18); g.fillStyle = C.soft; g.fillText('Cihaz kendiliğinden yeniden başlama kaydı tutmamış', P + 200, y);
+      y += 50;
+    } else {
+      const son30 = ks.filter(k => { const gn = panicGunOnce(k.tarih); return gn != null && gn <= 30; }).length;
+      g.font = F(400, 19); g.fillStyle = C.ink;
+      y = wrap(`${pn.toplam || ks.length} kayıt · son 30 gün: ${son30} · en sık: ${panicEnSik(ks)}`, P, y, W - 2*P, 26) + 14;
+      for(const k of ks.slice(0, 8)){
+        g.font = F(600, 18); g.fillStyle = C.soft; g.fillText(panicTarihMetni(k.tarih), P, y);
+        const cw = chip(k.baslik || '-', panicSinifi(k.kategori), P + 170, y);
+        g.font = F(400, 17); g.fillStyle = C.soft;
+        let ny = wrap(k.olasiParca || '', P + 186 + cw, y, W - P - (P + 186 + cw), 22);
+        if(k.ai && k.ai.analiz){
+          g.font = F(400, 17); g.fillStyle = '#1F3FAE';
+          ny = wrap('AI: ' + aiOzetSatiri(k.ai.analiz), P + 170, Math.max(ny, y + 30) + 4, W - P - (P + 170), 22);
+        }
+        y = Math.max(y + 46, ny + 18);
+      }
+      if(ks.length > 8){ g.font = F(400, 16); g.fillStyle = C.soft; g.fillText(`… ve ${ks.length - 8} kayıt daha (panelde)`, P, y); y += 30; }
+    }
+    y += 10;
   }
 
   // Parça seri numaraları
