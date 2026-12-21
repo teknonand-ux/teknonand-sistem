@@ -4201,11 +4201,17 @@ function panicBolumuHtml(pn){
           ${esc(k.aciklama || '')}
           ${(k.eksikSensorler || []).length ? `<div style="margin-top:6px;"><b>Eksik sensörler:</b><ul style="margin:4px 0 0; padding-left:18px;">${k.eksikSensorler.map(e => `<li><b>${esc(e.sensor)}</b> — ${esc(e.parca)}</li>`).join('')}</ul></div>` : ''}
           <div style="margin-top:6px; color:var(--ink-soft); font-size:11.5px;">Kural tabanlı yorum · güven: ${PANIC_GUVEN[k.guven] || '-'}${k.iosSurumu ? ' · ' + esc(k.iosSurumu) : ''} · ${esc(k.dosya || '')}</div>
-          <div style="margin-top:8px;">
-            <button type="button" class="ghost" onclick="panicAiIncele(${i})" ${k.ai && k.ai.yukleniyor ? 'disabled' : ''}>${k.ai && k.ai.yukleniyor ? '⏳ AI inceliyor… (20-60 sn)' : (k.ai && k.ai.analiz ? '🤖 Yeniden incele' : '🤖 AI ile incele (dosyanın tamamı)')}</button>
+          <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="ghost" onclick="panicClaudeKopyala(${i})" ${k.ai && k.ai.yukleniyor ? 'disabled' : ''}>${k.ai && k.ai.yukleniyor ? '⏳ Dosya okunuyor…' : '📋 Claude\'a kopyala (dosyanın tamamı)'}</button>
+            ${k.ai && k.ai.analiz ? `<button type="button" class="ghost" onclick="panicYanitDuzenle(${i})">✏️ Yanıtı değiştir</button>` : ''}
           </div>
           ${k.ai && k.ai.hata ? `<div class="insp-alert" style="margin:8px 0 0;">${esc(k.ai.hata)}</div>` : ''}
-          ${k.ai && k.ai.analiz ? `<div class="ai-analiz">${mdBasit(k.ai.analiz)}</div>` : ''}
+          ${k.ai && k.ai.bilgi ? `<div style="margin-top:8px; font-size:12px; color:var(--ink-soft);">${esc(k.ai.bilgi)}</div>` : ''}
+          ${k.ai && k.ai.yanitBekliyor ? `<div style="margin-top:6px;">
+            <textarea id="panic-yanit-${i}" rows="6" style="width:100%; box-sizing:border-box;" oninput="panicTaslak(${i}, this.value)" placeholder="Claude'un yanıtını buraya yapıştırın (rapora kaydedilir)">${esc(k.ai.taslak || '')}</textarea>
+            <button type="button" class="ghost" style="margin-top:4px;" onclick="panicYanitKaydet(${i})">💾 Yanıtı rapora ekle</button>
+          </div>` : ''}
+          ${k.ai && k.ai.analiz && !k.ai.yanitBekliyor ? `<div class="ai-analiz">${mdBasit(k.ai.analiz)}</div>` : ''}
         </div>` : ''}
       </div>`).join('')}
     ${ks.length > 12 && !insp.panicHepsi ? `<button type="button" class="ghost" style="margin-top:6px;" onclick="insp.panicHepsi=true; renderInspection();">Tümünü göster (${ks.length})</button>` : ''}`;
@@ -4218,6 +4224,99 @@ function panicAcKapa(i){
   renderInspection();
 }
 
+// API'siz AI incelemesi: panic dosyasının tamamı hazır talimatla panoya kopyalanır,
+// claude.ai açılır; personel yapıştırır, gelen yanıtı geri yapıştırıp rapora ekler.
+const PANIC_TALIMAT = `Sen iPhone anakart seviyesinde onarım yapan deneyimli bir teknik servis uzmanısın.
+Aşağıda bir iPhone'dan alınmış "panic-full" (.ips) kaydının tamamı var. Servis personeline hatanın ne
+olduğunu ve hangi parçaya bakmaları gerektiğini Türkçe, sade ve kısa anlat.
+
+Kurallar:
+- Yalnızca kayıttaki kanıta dayan. Kanıt zayıfsa açıkça söyle; uydurma parça adı verme.
+- "Missing sensor(s)", "no successful checkins from <süreç>", i2c hat numarası ve "Initiated by",
+  SEP/SMC/AOP/ANS/baseband ifadeleri, panic'in ilk satırı ve panicked task en önemli ipuçlarıdır.
+  Yüklü sürücü listesindeki adlar tek başına kanıt değildir.
+- Sensör kodlarının ve i2c hatlarının gösterdiği bant/parça modele göre değişir; model bilgisini dikkate al,
+  emin değilsen alternatifleri olasılık sırasıyla yaz.
+- Kural tabanlı ön yorum da verildi; katılmıyorsan nedenini belirt.
+
+Yanıt biçimi (başlıklar aynen, her bölüm kısa):
+**Özet:** 1-2 cümle, teknik olmayan dille.
+**Hata türü:** ...
+**Muhtemel arızalı parça(lar):** olasılık sırasıyla madde madde.
+**Kanıt:** kayıttan kısa alıntılar (en fazla 3 satır).
+**Önerilen kontroller:** servisin yapacağı sıralı adımlar (en fazla 5).
+**Güven:** düşük / orta / yüksek — tek cümle gerekçe.`;
+
+async function panoyaKopyala(metin){
+  try{ await navigator.clipboard.writeText(metin); return true; }catch(e){ /* eski yöntem */ }
+  const ta = document.createElement('textarea');
+  ta.value = metin; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try{ ok = document.execCommand('copy'); }catch(e){ ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function panicClaudeKopyala(i){
+  if(!insp || !insp.rapor) return;
+  const k = insp.rapor.panic && insp.rapor.panic.kayitlar[i];
+  if(!k || (k.ai && k.ai.yukleniyor)) return;
+  if(!window.teknonandAgent || typeof window.teknonandAgent.panicMetni !== 'function'){
+    k.ai = { hata: 'Masaüstü uygulaması bu özellik için eski — programı kapatıp yeniden açın.' };
+    renderInspection(); return;
+  }
+  const c = insp.rapor.cihaz || {};
+  const oturum = insp.oturum;
+  const onceki = k.ai && k.ai.analiz ? { analiz: k.ai.analiz, model: k.ai.model, zaman: k.ai.zaman } : {};
+  k.ai = { ...onceki, yukleniyor: true };
+  renderInspection();
+  try{
+    const m = await window.teknonandAgent.panicMetni(panicSeriKlasoru(c.seriNo), k.dosya);
+    if(!m || !m.ok) throw new Error((m && m.hata) || 'Panic dosyası okunamadı — cihazı yeniden tarayın');
+    const metin = [
+      PANIC_TALIMAT, '',
+      `Cihaz modeli: ${iphoneAdi(c)}`,
+      `iOS: ${k.iosSurumu || c.iosSurumu || 'bilinmiyor'}`,
+      `Kural tabanlı ön yorum: ${k.baslik || '-'} — ${k.olasiParca || '-'}`, '',
+      'panic-full kaydı (tamamı):', '<panic>', m.metin, '</panic>',
+    ].join('\n');
+    const ok = await panoyaKopyala(metin);
+    if(!insp || insp.oturum !== oturum) return;
+    if(!ok) throw new Error('Panoya kopyalanamadı');
+    window.open('https://claude.ai/new', '_blank');
+    k.ai = { ...onceki, yanitBekliyor: true, taslak: onceki.analiz || '',
+      bilgi: `Kopyalandı (${Math.round(metin.length/1024)} KB). Açılan Claude sayfasında Ctrl+V ile yapıştırıp gönderin, gelen yanıtı aşağıya yapıştırın.` };
+  }catch(e){
+    if(!insp || insp.oturum !== oturum) return;
+    k.ai = { ...onceki, hata: 'Kopyalanamadı: ' + e.message };
+  }
+  renderInspection();
+}
+
+function panicYanitKaydet(i){
+  const k = insp && insp.rapor && insp.rapor.panic && insp.rapor.panic.kayitlar[i];
+  const el = document.getElementById('panic-yanit-' + i);
+  if(!k || !el) return;
+  const v = el.value.trim();
+  if(!v){ toast('Önce Claude\'un yanıtını yapıştırın'); return; }
+  k.ai = { analiz: v.slice(0, 20000), model: 'claude.ai', zaman: new Date().toISOString() };
+  renderInspection();
+}
+
+function panicTaslak(i, v){
+  const k = insp && insp.rapor && insp.rapor.panic && insp.rapor.panic.kayitlar[i];
+  if(k && k.ai) k.ai.taslak = v;
+}
+
+function panicYanitDuzenle(i){
+  const k = insp && insp.rapor && insp.rapor.panic && insp.rapor.panic.kayitlar[i];
+  if(!k || !k.ai) return;
+  k.ai = { ...k.ai, yanitBekliyor: true, taslak: k.ai.analiz || '', bilgi: null, hata: null };
+  renderInspection();
+}
+
+// API anahtarıyla otomatik inceleme (backend /devices/panic-analysis). Şimdilik arayüzde
+// kullanılmıyor; ANTHROPIC_API_KEY eklenince buton buna bağlanabilir.
 async function panicAiIncele(i){
   if(!insp || !insp.rapor) return;
   const k = insp.rapor.panic && insp.rapor.panic.kayitlar[i];
