@@ -31,7 +31,7 @@ const GOOGLE_REVIEW_TEMPLATE_DEFINITION = {
 // yapılandırılır — henüz onaylanmamışsa gönderim BASARISIZ olarak loglanır,
 // panel/takip portalı çalışmaya devam eder.
 const TEMPLATES = {
-  RECEIVED: (d) => `Sayın ${d.customerName}, cihazınız (${d.model}) alındı. Takip kodunuz: ${d.trackingCode}`,
+  RECEIVED: (d) => `Sayın ${d.customerName},\n${d.model} cihazınız servisimize teslim alınmıştır.\n\n📋 Takip kodunuz:\n*${d.trackingCode}*\n\nCihazınızın durumunu takip portalımızdan bu kodla sorgulayabilirsiniz.`,
   DIAGNOSIS_DONE: (d) => `Sayın ${d.customerName}, cihazınızın arıza tespiti tamamlandı. Tahmini tutar: ₺${d.estimatedPrice ?? '-'}. Onay için takip kodunuzla portalı ziyaret edebilirsiniz.`,
   AWAITING_PARTS: (d) => `Sayın ${d.customerName}, cihazınız için parça bekleniyor.`,
   READY: (d) => `Sayın ${d.customerName}, cihazınız (${d.model}) teslime hazır.`,
@@ -487,6 +487,26 @@ const DEALER_PAYMENT_TEMPLATE_DEFINITION = {
   ],
 };
 
+// Normal müşteriye giden "cihaz teslim alındı" şablonu — takip kodu kendi satırında
+// ve kalın (*...*) yazılır ki müşteri uzun basıp kolayca kopyalayabilsin. "Kodu
+// Kopyala" butonu bilerek yok: Meta o butonu Marketing kategorisine taşıyabiliyor
+// (daha pahalı + pazarlamayı kapatan müşteriye gitmez). Parametre sırası
+// CLOUD_API_TEMPLATES.RECEIVED ile aynı: [ad, model, takip kodu]. Onaylandıktan
+// sonra Railway'de WHATSAPP_TEMPLATE_RECEIVED=cihaz_teslim_alindi_v2 yapılmalı.
+const RECEIVED_TEMPLATE_NAME = 'cihaz_teslim_alindi_v2';
+const RECEIVED_TEMPLATE_DEFINITION = {
+  name: RECEIVED_TEMPLATE_NAME,
+  language: 'tr',
+  category: 'UTILITY',
+  components: [
+    {
+      type: 'BODY',
+      text: 'Sayın {{1}},\n{{2}} cihazınız servisimize teslim alınmıştır.\n\n📋 Takip kodunuz:\n*{{3}}*\n\nCihazınızın durumunu takip portalımızdan bu kodla sorgulayabilirsiniz.',
+      example: { body_text: [['Ahmet Yılmaz', 'iPhone 13', 'TKN-2026-0123']] },
+    },
+  ],
+};
+
 async function sendDealerPaymentReceipt(dealer, { amount, method }) {
   const templateName = process.env.WHATSAPP_TEMPLATE_DEALER_PAYMENT;
   const amountStr = (parseFloat(amount) || 0).toFixed(2);
@@ -559,6 +579,7 @@ module.exports = {
   sendDealerBalanceReminder,
   sendDealerPaymentReceipt,
   DEALER_PAYMENT_TEMPLATE_DEFINITION,
+  RECEIVED_TEMPLATE_DEFINITION,
   sendGoogleReviewRequest,
   GOOGLE_REVIEW_TEMPLATE_DEFINITION,
   sendSupplierStockPdfToPhone,
