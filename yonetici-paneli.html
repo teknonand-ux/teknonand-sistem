@@ -310,6 +310,12 @@
   .suggest-list.show{display:block;}
   .suggest-item{padding:8px 12px; font-size:12.5px; cursor:pointer; border-bottom:1px solid #F0EFEA;}
   .suggest-item:last-child{border-bottom:none;}
+  /* Yaz-veya-seç listesi (yerel <datalist> yerine — Electron'da yerel liste kaydırılamıyor) */
+  .dl-popup{position:fixed; z-index:3500; background:var(--card); border:1px solid var(--line); border-radius:9px; box-shadow:0 8px 24px rgba(0,0,0,.14); overflow-y:auto; display:none; overscroll-behavior:contain;}
+  .dl-item{padding:8px 12px; font-size:13px; cursor:pointer; border-bottom:1px solid #F0EFEA;}
+  .dl-item:last-child{border-bottom:none;}
+  .dl-item:hover, .dl-item.aktif{background:var(--paper);}
+  input[data-list]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235A5C66' stroke-width='1.6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; padding-right:32px;}
   .suggest-item:hover{background:var(--paper);}
   .suggest-item .s-name{font-weight:600;}
   .suggest-item .s-sub{color:var(--ink-soft); font-size:11px; margin-top:1px;}
@@ -547,7 +553,7 @@
         <div class="form-grid">
           <div class="field suggest-box"><label>Müşteri Adı Soyadı</label><input id="f-name" placeholder="Ahmet Yılmaz" oninput="customerSuggest('name')" autocomplete="off"><div class="suggest-list" id="f-name-suggest"></div></div>
           <div class="field suggest-box"><label>Telefon</label><input id="f-phone" placeholder="05xx xxx xx xx" oninput="customerSuggest('phone')" autocomplete="off"><div class="suggest-list" id="f-phone-suggest"></div></div>
-          <div class="field"><label>Marka / Model</label><input id="f-model" list="iphone-models" placeholder="Yazın veya listeden seçin" autocomplete="off"></div>
+          <div class="field"><label>Marka / Model</label><input id="f-model" data-list="iphone-models" placeholder="Yazın veya listeden seçin" autocomplete="off"></div>
           <div class="field"><label>IMEI / Seri No</label><input id="f-imei" placeholder="zorunlu" oninput="onImeiFieldChange()"></div>
           <div class="field"><label>Kabul Tarihi ve Saati</label><input id="f-received-at" type="datetime-local"></div>
           <div class="field"><label>Bayi (opsiyonel)</label>
@@ -1751,6 +1757,96 @@ let customerSuggestSeq = 0;
 // 100 kaydı içerir (bkz. loadAll) — burada onun yerine backend'in canlı arama uç
 // noktası (GET /customers?query=) kullanılır ki eski/önbellek dışı müşteriler de
 // (ör. eski sistemden aktarılmış kayıtlar) Cihaz Kabul'de bulunabilsin.
+// ===== Yaz-veya-seç listesi =====
+// Yerel <datalist> açılır listesi masaüstü uygulamasında (Electron) fareyle
+// kaydırılamıyordu; data-list="<datalist id>" taşıyan her input bu listeyi kullanır
+// (sayfaya sonradan eklenen toplu kayıt satırları dahil — olaylar document'ta dinlenir).
+const dlPopup = { el:null, input:null, items:[], aktif:-1, seciliyor:false };
+function dlSecenekler(input){
+  const dl = document.getElementById(input.dataset.list || '');
+  return dl ? [...dl.options].map(o => o.value) : [];
+}
+function dlKonumla(){
+  const { el, input } = dlPopup;
+  if(!el || !input || el.style.display === 'none') return;
+  const r = input.getBoundingClientRect();
+  const alt = window.innerHeight - r.bottom - 8, ust = r.top - 8;
+  const yukari = alt < 200 && ust > alt;
+  el.style.left = r.left + 'px';
+  el.style.width = r.width + 'px';
+  el.style.maxHeight = Math.max(120, Math.min(320, yukari ? ust : alt)) + 'px';
+  if(yukari){ el.style.top = 'auto'; el.style.bottom = (window.innerHeight - r.top + 4) + 'px'; }
+  else { el.style.bottom = 'auto'; el.style.top = (r.bottom + 4) + 'px'; }
+}
+function dlAc(input){
+  if(!dlPopup.el){
+    const el = document.createElement('div');
+    el.className = 'dl-popup';
+    el.addEventListener('mousedown', e => e.preventDefault()); // input odağını kaybetmesin
+    el.addEventListener('click', e => { const it = e.target.closest('.dl-item'); if(it) dlSec(+it.dataset.i); });
+    document.body.appendChild(el);
+    dlPopup.el = el;
+  }
+  dlPopup.input = input;
+  dlYenile();
+}
+function dlYenile(){
+  const { el, input } = dlPopup;
+  if(!el || !input) return;
+  const q = input.value.trim().toLocaleLowerCase('tr-TR');
+  const hepsi = dlSecenekler(input);
+  // Değer zaten listedeki bir seçenekse (ör. az önce seçildi) tüm listeyi göster
+  const tamEslesme = hepsi.some(v => v.toLocaleLowerCase('tr-TR') === q);
+  dlPopup.items = (!q || tamEslesme) ? hepsi : hepsi.filter(v => v.toLocaleLowerCase('tr-TR').includes(q));
+  dlPopup.aktif = -1;
+  if(!dlPopup.items.length){ el.style.display = 'none'; return; }
+  el.innerHTML = dlPopup.items.map((v, i) => `<div class="dl-item" data-i="${i}">${esc(v)}</div>`).join('');
+  el.style.display = 'block';
+  el.scrollTop = 0;
+  dlKonumla();
+}
+function dlKapat(){
+  if(dlPopup.el) dlPopup.el.style.display = 'none';
+  dlPopup.input = null;
+}
+function dlSec(i){
+  const input = dlPopup.input;
+  if(!input || dlPopup.items[i] == null) return;
+  input.value = dlPopup.items[i];
+  dlKapat();
+  dlPopup.seciliyor = true;
+  input.dispatchEvent(new Event('input', { bubbles:true }));
+  input.dispatchEvent(new Event('change', { bubbles:true }));
+  dlPopup.seciliyor = false;
+}
+function dlAktifYap(i){
+  const { el, items } = dlPopup;
+  if(!items.length) return;
+  dlPopup.aktif = (i + items.length) % items.length;
+  el.querySelectorAll('.dl-item').forEach((n, k) => n.classList.toggle('aktif', k === dlPopup.aktif));
+  const a = el.querySelector('.dl-item.aktif');
+  if(a) a.scrollIntoView({ block:'nearest' });
+}
+document.addEventListener('focusin', e => { if(e.target.matches && e.target.matches('input[data-list]')) dlAc(e.target); });
+document.addEventListener('click', e => {
+  if(e.target.matches && e.target.matches('input[data-list]') && (dlPopup.input !== e.target || dlPopup.el.style.display === 'none')) dlAc(e.target);
+});
+document.addEventListener('input', e => {
+  if(dlPopup.seciliyor || !(e.target.matches && e.target.matches('input[data-list]'))) return;
+  if(dlPopup.input !== e.target) dlAc(e.target); else dlYenile();
+});
+document.addEventListener('focusout', e => { if(e.target === dlPopup.input) dlKapat(); });
+document.addEventListener('keydown', e => {
+  if(e.target !== dlPopup.input || !dlPopup.el || dlPopup.el.style.display === 'none') return;
+  if(e.key === 'ArrowDown'){ e.preventDefault(); dlAktifYap(dlPopup.aktif + 1); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); dlAktifYap(dlPopup.aktif - 1); }
+  else if(e.key === 'Enter' && dlPopup.aktif >= 0){ e.preventDefault(); dlSec(dlPopup.aktif); }
+  else if(e.key === 'Escape'){ dlKapat(); }
+});
+window.addEventListener('resize', dlKonumla);
+// Sayfa kaydırılınca liste input'la birlikte gitsin (listenin kendi kaydırması hariç)
+document.addEventListener('scroll', e => { if(dlPopup.el && e.target !== dlPopup.el) dlKonumla(); }, true);
+
 function customerSuggest(field){
   const nameVal = document.getElementById('f-name').value.trim();
   const phoneVal = normPhone(document.getElementById('f-phone').value);
@@ -2337,7 +2433,7 @@ function addBulkRow(){
   const tr = document.createElement('tr');
   tr.id = id;
   tr.innerHTML = `
-    <td><input list="iphone-models" placeholder="Model seçin veya yazın" autocomplete="off" class="bulk-model"></td>
+    <td><input data-list="iphone-models" placeholder="Model seçin veya yazın" autocomplete="off" class="bulk-model"></td>
     <td><input placeholder="zorunlu" class="bulk-imei"></td>
     <td><input placeholder="Arıza açıklaması" class="bulk-issue"></td>
     <td><input placeholder="opsiyonel" class="bulk-pass"></td>
