@@ -56,8 +56,16 @@ function createWindow() {
     };
   });
 
-  if (YEREL) mainWindow.loadFile(PANEL_FILE);
-  else mainWindow.loadURL(PANEL_URL);
+  if (YEREL) {
+    mainWindow.loadFile(PANEL_FILE);
+  } else {
+    // GitHub Pages paneli 10 dk önbellekletiyor (max-age=600); yeni sürüm yayınlandıktan
+    // hemen sonra açılınca eski panel gelmesin diye HTTP önbelleğini temizleyip
+    // sayfayı önbelleksiz istiyoruz (oturum/giriş bilgisi silinmez).
+    mainWindow.webContents.session.clearCache()
+      .catch(() => {})
+      .then(() => mainWindow.loadURL(PANEL_URL, { extraHeaders: 'Cache-Control: no-cache\nPragma: no-cache\n' }));
+  }
 }
 
 // Köprü yalnızca ana pencerenin ana çerçevesinden çağrılabilir.
